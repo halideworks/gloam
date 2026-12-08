@@ -46,14 +46,14 @@ namespace Gloam.Core.Calibration
         public static GamutMatrixPlan BuildGamutMatrixPlan(
             DisplayCharacterization characterization,
             CalibrationTarget target,
-            double[,]? xyzCorrectionOverride = null)
+            double[,]? xyzCorrectionOverride = null, EdidColorInfo? nativeGamut = null)
         {
             ArgumentNullException.ThrowIfNull(characterization);
             ArgumentNullException.ThrowIfNull(target);
 
             // White-point-only mode substitutes the measured panel primaries, so the matrix
             // carries white correction without remapping the native gamut.
-            var matrixTarget = target;
+            var matrixTarget = NativeGamutFit.Fit(characterization, target, nativeGamut);
             if (target.WhitePointOnly)
             {
                 matrixTarget = new CalibrationTarget
@@ -85,7 +85,7 @@ namespace Gloam.Core.Calibration
             }
 
             var (minPrimaryDrive, maxPrimaryDrive) = GamutReachability.PrimaryDriveExtent(matrix);
-            if (!GamutReachability.IsReachable(maxPrimaryDrive, minPrimaryDrive))
+            if (!GamutReachability.IsReachable(maxPrimaryDrive, NativeGamutFit.MinDrive(matrix, matrixTarget, nativeGamut, minPrimaryDrive)))
             {
                 throw new InvalidOperationException(
                     $"The chosen target ('{target.Name}') needs primaries about {maxPrimaryDrive:P0} of this " +
@@ -250,7 +250,7 @@ namespace Gloam.Core.Calibration
             GamutMatrixPlan matrixPlan;
             try
             {
-                matrixPlan = BuildGamutMatrixPlan(characterization, target, xyzCorrectionOverride);
+                matrixPlan = BuildGamutMatrixPlan(characterization, target, xyzCorrectionOverride, monitor.EdidColor);
             }
             catch (Exception ex) { return new InstallResult(false, "", $"Gamut matrix failed: {ex.Message}"); }
             double[,] matrix = matrixPlan.AbsoluteMatrix;

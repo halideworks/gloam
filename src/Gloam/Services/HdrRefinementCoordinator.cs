@@ -65,7 +65,7 @@ namespace Gloam.Services
                         return CalibrationProfileInstaller.BuildGamutMatrixPlan(
                             config.Characterization,
                             config.Target,
-                            correction).UniformScale;
+                            correction, config.Monitor.EdidColor).UniformScale;
                     }
                     catch (InvalidOperationException ex) when (IsGamutLimitError(ex.Message))
                     {
