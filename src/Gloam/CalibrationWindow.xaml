@@ -381,8 +381,9 @@
                 </Grid.RowDefinitions>
 
                 <!-- Color Patch Display. Shares the positioning patch's drag offset so the
-                     measured patch appears exactly where the probe was placed. -->
-                <Viewbox Grid.Row="0" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center">
+                     measured patch appears exactly where the probe was placed. Both span the
+                     whole window, so the panels below cannot shift the centre. -->
+                <Viewbox Grid.Row="0" Grid.RowSpan="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Viewbox.RenderTransform>
                         <TranslateTransform x:Name="MeasurementPatchTransform"/>
                     </Viewbox.RenderTransform>
