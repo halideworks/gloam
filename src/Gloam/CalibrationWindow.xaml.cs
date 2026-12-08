@@ -1695,7 +1695,7 @@ namespace Gloam
                     MeasuredWhite = _displayCharacterization.WhitePoint,
                     PeakLuminance = _displayCharacterization.PeakLuminance,
                     BlackLevel = _displayCharacterization.BlackLevel,
-                    MeasuredGamma = _displayCharacterization.MeasuredGamma
+                    MeasuredGamma = _displayCharacterization.MeasuredGamma, Observer = _calibrationTarget?.Observer ?? default
                 };
             }
 

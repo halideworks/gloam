@@ -151,6 +151,11 @@
                                        Text="{Binding MeterCalibrationText}"
                                        Visibility="{Binding HasMeterCalibrationText, Converter={StaticResource BoolToVis}}"/>
 
+                            <TextBlock Text="CIE observer" FontWeight="Medium" Margin="0,14,0,4"/>
+                            <ComboBox ItemsSource="{Binding Observers}" SelectedItem="{Binding SelectedObserverChoice}"/>
+                            <TextBlock Foreground="{DynamicResource ThemeTextDim}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Text="The observer the meter measures in and the white target is computed in. CIE 1931 2° is the standard. Other observers need a .ccss correction with a colorimeter. Remembered per monitor."/>
+
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                 <Button x:Name="ManageProfilesButton" Content="Manage installed calibration profiles…"
                                         Padding="10,4" Click="ManageProfiles_Click"/>

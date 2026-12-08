@@ -332,7 +332,7 @@ namespace Gloam
                 : "--";
             Vm.ColorimeterText = _profile.ColorimeterModel ?? "Unknown";
             Vm.LutSizeText = $"{_profile.LutSize}x{_profile.LutSize}x{_profile.LutSize}";
-            Vm.TargetText = _profile.Target.Name;
+            Vm.TargetText = _profile.Target.LabelWithObserver();
             Vm.ProfilePathText = _profile.GetFilePath();
 
             // Recommendations
@@ -601,8 +601,8 @@ namespace Gloam
                 Vm.ContrastRatioText = FormatContrastRatio(_characterization.ContrastRatio);
                 Vm.MeasuredGammaText = FormatNumber(_characterization.MeasuredGamma, "F2");
 
-                double cct = ColorMath.ChromaticityToCct(_characterization.WhitePoint);
-                double duv = ColorMath.CalculateDuv(_characterization.WhitePoint);
+                double cct = ColorMath.ChromaticityToCct(_characterization.WhitePoint, _profile?.Target.Observer ?? CieObserver.Cie1931_2);
+                double duv = ColorMath.CalculateDuv(_characterization.WhitePoint, _profile?.Target.Observer ?? CieObserver.Cie1931_2);
                 Vm.WhitePointCctText = double.IsFinite(cct) ? $"{cct:F0} K" : "-- K";
                 Vm.WhitePointDuvText = FormatNumber(duv, "F4");
             }
@@ -769,7 +769,7 @@ namespace Gloam
 
             if (_characterization != null)
             {
-                double cct = ColorMath.ChromaticityToCct(_characterization.WhitePoint);
+                double cct = ColorMath.ChromaticityToCct(_characterization.WhitePoint, _profile?.Target.Observer ?? CieObserver.Cie1931_2);
                 if (cct < 6000 || cct > 7000)
                 {
                     recommendations.Add(
@@ -778,7 +778,7 @@ namespace Gloam
                         "more brightness and bit depth.");
                 }
 
-                double duv = ColorMath.CalculateDuv(_characterization.WhitePoint);
+                double duv = ColorMath.CalculateDuv(_characterization.WhitePoint, _profile?.Target.Observer ?? CieObserver.Cie1931_2);
                 if (Math.Abs(duv) > 0.01)
                 {
                     string tint = duv > 0 ? "green" : "magenta";
@@ -1744,9 +1744,9 @@ namespace Gloam
                 sumAbsErr += Math.Abs(err);
                 if (Math.Abs(err) > Math.Abs(worstErr)) { worstErr = err; worstNits = requested; }
 
-                // D65 gray at the requested absolute luminance - the PQ spec target.
-                var target = new CieXyz(
-                    requested * 0.3127 / 0.3290, requested, requested * (1 - 0.3127 - 0.3290) / 0.3290);
+                // D65 gray in the calibration's observer at the requested absolute luminance - the PQ spec target.
+                var d65 = (_profile?.Target.Observer ?? CieObserver.Cie1931_2).D65();
+                var target = new CieXyz(requested * d65.X / d65.Y, requested, requested * (1 - d65.X - d65.Y) / d65.Y);
                 double itp = CalibrationVerifier.DeltaEItp(m.Xyz, target);
                 // DeltaEItp can be non-finite for non-physical readings; one NaN would
                 // poison the whole average, so exclude and count instead.

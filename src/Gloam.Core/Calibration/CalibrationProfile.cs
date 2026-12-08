@@ -350,7 +350,8 @@ namespace Gloam.Core.Calibration
                 MeasuredWhite = SafeChromaticity(characteristics.MeasuredWhite, Chromaticity.D65),
                 MeasuredGamma = SafeGamma(characteristics.MeasuredGamma),
                 PeakLuminance = SafePositive(characteristics.PeakLuminance, 100.0),
-                BlackLevel = SafeNonNegative(characteristics.BlackLevel, 0.0)
+                BlackLevel = SafeNonNegative(characteristics.BlackLevel, 0.0),
+                Observer = characteristics.Observer
             };
         }
 

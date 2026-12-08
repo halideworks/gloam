@@ -311,7 +311,7 @@ namespace Gloam.Core.Calibration
             string? correctionFilePath = null,
             bool spectralMode = false,
             IReadOnlyList<SpotreadDisplayTypeEntry>? displayTypeTable = null,
-            string? instrumentDescriptor = null)
+            string? instrumentDescriptor = null, CieObserver observer = CieObserver.Cie1931_2)
         {
             // NOTE (flag hygiene): spotread's -H flag is HIGH-RESOLUTION SPECTRAL mode and
             // only applies to spectrometers (i1 Pro etc.) — it is NOT an "HDR mode". This
@@ -325,7 +325,7 @@ namespace Gloam.Core.Calibration
             _ = hdrMode;
 
             var args = BuildSpotreadArguments(instrumentIndex, displayType, spectralMode, correctionFilePath,
-                displayTypeTable, out string? selectorReason);
+                displayTypeTable, out string? selectorReason, observer);
             if (selectorReason != null)
                 log($"spotread -y selector for {displayType}: {selectorReason}");
 
@@ -340,7 +340,7 @@ namespace Gloam.Core.Calibration
                 // (which may be empty, stale, or from another instrument). Retry once with it.
                 var table = SpotreadDisplayTypeTable.ForInstrument(rejected.Table, instrumentDescriptor);
                 var retryArgs = BuildSpotreadArguments(instrumentIndex, displayType, spectralMode, correctionFilePath,
-                    table, out string? retryReason);
+                    table, out string? retryReason, observer);
                 if (retryArgs.SequenceEqual(args))
                 {
                     // Same selector again (a merged two-meter table the descriptor could not
@@ -348,7 +348,7 @@ namespace Gloam.Core.Calibration
                     string rejectedSelector = args[args.IndexOf("-y") + 1];
                     table = table.Where(e => !e.HasSelector(rejectedSelector)).ToList();
                     retryArgs = BuildSpotreadArguments(instrumentIndex, displayType, spectralMode, correctionFilePath,
-                        table, out retryReason);
+                        table, out retryReason, observer);
                 }
                 if (table.Count == 0 || retryArgs.SequenceEqual(args))
                     throw;
@@ -552,9 +552,9 @@ namespace Gloam.Core.Calibration
             DisplayType displayType,
             bool spectralMode,
             string? correctionFilePath,
-            IReadOnlyList<SpotreadDisplayTypeEntry>? displayTypeTable = null)
+            IReadOnlyList<SpotreadDisplayTypeEntry>? displayTypeTable = null, CieObserver observer = CieObserver.Cie1931_2)
             => BuildSpotreadArguments(instrumentIndex, displayType, spectralMode, correctionFilePath,
-                displayTypeTable, out _);
+                displayTypeTable, out _, observer);
 
         /// <param name="displayTypeTable">
         /// The connected instrument's <c>-y</c> table as parsed from <c>spotread -?</c>, or
@@ -568,7 +568,7 @@ namespace Gloam.Core.Calibration
             bool spectralMode,
             string? correctionFilePath,
             IReadOnlyList<SpotreadDisplayTypeEntry>? displayTypeTable,
-            out string? displayTypeReason)
+            out string? displayTypeReason, CieObserver observer = CieObserver.Cie1931_2)
         {
             displayTypeReason = null;
             var args = new List<string> { "-v" };
@@ -612,7 +612,7 @@ namespace Gloam.Core.Calibration
                 args.Add(correctionFilePath);
             }
 
-            return args;
+            return SpotreadObserverArguments.Append(args, observer, spectralMode, correctionFilePath);
         }
 
         /// <summary>

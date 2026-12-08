@@ -67,7 +67,7 @@ namespace Gloam.Core.Calibration
                     Gamma = target.Gamma,
                     PeakLuminance = target.PeakLuminance,
                     BlackLevel = target.BlackLevel,
-                    ReferenceWhite = target.ReferenceWhite,
+                    ReferenceWhite = target.ReferenceWhite, Observer = target.Observer,
                 };
             }
 
@@ -398,7 +398,7 @@ namespace Gloam.Core.Calibration
                 Mhc2ProfileBuilder.Build(template, srcPath, mhc2Matrix, toneR, toneG, toneB,
                     description: Path.GetFileNameWithoutExtension(profileName),
                     minLuminanceNits: headerMinNits, maxLuminanceNits: headerMaxNits,
-                    colorimetry: matrixTarget,
+                    colorimetry: matrixTarget.ForIccCharacterization(),
                     lumiPeakNits: !hdrMode && characterization.PeakLuminance > 0
                         ? characterization.PeakLuminance
                         : null);
@@ -800,7 +800,7 @@ namespace Gloam.Core.Calibration
             string monitorName = SanitizeProfileNameComponent(string.IsNullOrWhiteSpace(monitor.FriendlyName) ? "Display" : monitor.FriendlyName);
             string targetName = Sanitize(ShortTargetName(target));
             string stamp = DateTime.Now.ToString("yyyy-MM-dd HHmm");
-            return $"{monitorName} - {targetName} - {stamp}.icm";
+            return $"{monitorName} - {targetName}{ProfileNameObserver.Token(target.Observer)} - {stamp}.icm";
         }
 
         /// <summary>
@@ -837,8 +837,8 @@ namespace Gloam.Core.Calibration
             foreach (var t in targets)
             {
                 string segment = Sanitize(ShortTargetName(t));
-                if (profileName.Contains($" - {segment} - ", StringComparison.OrdinalIgnoreCase) ||
-                    profileName.Contains($" - {segment} WPonly - ", StringComparison.OrdinalIgnoreCase))
+                if (ProfileNameObserver.StripToken(profileName).Contains($" - {segment} - ", StringComparison.OrdinalIgnoreCase) ||
+                    ProfileNameObserver.StripToken(profileName).Contains($" - {segment} WPonly - ", StringComparison.OrdinalIgnoreCase))
                     return t;
             }
             return null;

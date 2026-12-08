@@ -28,7 +28,8 @@ namespace Gloam.Tests
                 CalibDisplayType = "Oled",
                 CalibWhitePointOnly = true,
                 CalibTargetName = "HDR Desktop PQ (sRGB gamut)",
-                CalibPreset = "Thorough"
+                CalibPreset = "Thorough",
+                CalibObserver = "ShawFairchild1997_2"
             };
 
             var clone = source.Clone();
@@ -44,6 +45,7 @@ namespace Gloam.Tests
             Assert.Equal(source.CalibWhitePointOnly, clone.CalibWhitePointOnly);
             Assert.Equal(source.CalibTargetName, clone.CalibTargetName);
             Assert.Equal(source.CalibPreset, clone.CalibPreset);
+            Assert.Equal(source.CalibObserver, clone.CalibObserver);
         }
 
         [Fact]

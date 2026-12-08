@@ -19,7 +19,7 @@ namespace Gloam.Core.Calibration
     /// - Color temperature consistency
     /// - Individual patch analysis
     /// </remarks>
-    public class CalibrationReport
+    public partial class CalibrationReport
     {
         #region Identification
 
@@ -233,7 +233,7 @@ namespace Gloam.Core.Calibration
             foreach (var m in valid)
             {
                 var normalized = new CieXyz(m.Xyz.X / peakY, m.Xyz.Y / peakY, m.Xyz.Z / peakY);
-                var measuredLab = ColorMath.XyzToLab(normalized);
+                var measuredLab = ToLab(normalized);
                 double deltaE = measuredLab.DeltaE2000(TargetLabForPatch(m.Patch));
 
                 if (double.IsFinite(deltaE))
@@ -287,10 +287,10 @@ namespace Gloam.Core.Calibration
         private CieLab TargetLabForPatch(ColorPatch patch)
         {
             if (Target.TransferFunction == TransferFunctionType.Pq)
-                return ColorMath.XyzToLab(TargetXyzForPatchWithoutAttachedMetadata(patch));
+                return ToLab(TargetXyzForPatchWithoutAttachedMetadata(patch));
 
-            return patch.TargetLab
-                ?? ColorMath.XyzToLab(TargetXyzForPatch(patch));
+            return (Target.Observer == CieObserver.Cie1931_2 ? patch.TargetLab : null)
+                ?? ToLab(TargetXyzForPatch(patch));
         }
 
         private CieXyz TargetXyzForPatchWithoutAttachedMetadata(ColorPatch patch) => Target.LinearRgbToXyz(new LinearRgb(
@@ -323,9 +323,9 @@ namespace Gloam.Core.Calibration
                     InputLevel = inputLevel,
                     MeasuredLuminance = m.Luminance,
                     TargetLuminance = targetLuminance,
-                    MeasuredCct = m.Cct,
-                    TargetCct = ColorMath.ChromaticityToCct(Target.WhitePoint),
-                    Duv = m.Duv
+                    MeasuredCct = CctOf(m.Chromaticity),
+                    TargetCct = CctOf(Target.WhitePoint),
+                    Duv = DuvOf(m.Chromaticity)
                 });
             }
 
@@ -474,16 +474,16 @@ namespace Gloam.Core.Calibration
             var points = new List<ColorTemperaturePoint>();
             var grayscaleMeasurements = GrayscaleAccuracyMeasurements();
 
-            double targetCct = ColorMath.ChromaticityToCct(Target.WhitePoint);
+            double targetCct = CctOf(Target.WhitePoint);
 
             foreach (var m in grayscaleMeasurements)
             {
                 points.Add(new ColorTemperaturePoint
                 {
                     InputLevel = m.Patch.DisplayRgb.R,
-                    MeasuredCct = m.Cct,
+                    MeasuredCct = CctOf(m.Chromaticity),
                     TargetCct = targetCct,
-                    Duv = m.Duv
+                    Duv = DuvOf(m.Chromaticity)
                 });
             }
 
@@ -572,8 +572,8 @@ namespace Gloam.Core.Calibration
             {
                 var targetXyz = TargetXyzForPatch(m.Patch);
                 var normalized = new CieXyz(m.Xyz.X / peakY, m.Xyz.Y / peakY, m.Xyz.Z / peakY);
-                var measuredLab = ColorMath.XyzToLab(normalized);
-                double deltaE = measuredLab.DeltaE2000(ColorMath.XyzToLab(targetXyz));
+                var measuredLab = ToLab(normalized);
+                double deltaE = measuredLab.DeltaE2000(ToLab(targetXyz));
                 if (!double.IsFinite(deltaE))
                     continue;
 
@@ -584,7 +584,7 @@ namespace Gloam.Core.Calibration
                         Severity = deltaE > 5.0 ? IssueSeverity.Error : IssueSeverity.Warning,
                         Category = IssueCategory.ColorAccuracy,
                         Message = $"High Delta E ({deltaE:F1}) on critical patch: {m.Patch.Name}",
-                        Details = $"Measured: {measuredLab}, Target: {ColorMath.XyzToLab(targetXyz)}"
+                        Details = $"Measured: {measuredLab}, Target: {ToLab(targetXyz)}"
                     });
                 }
             }
@@ -593,7 +593,7 @@ namespace Gloam.Core.Calibration
             var whiteMeasurement = FindMeasuredWhite(valid);
             if (whiteMeasurement != null)
             {
-                double cctError = Math.Abs(whiteMeasurement.Cct - ColorMath.ChromaticityToCct(Target.WhitePoint));
+                double cctError = Math.Abs(CctOf(whiteMeasurement.Chromaticity) - CctOf(Target.WhitePoint));
                 if (cctError > 500)
                 {
                     issues.Add(new CalibrationIssue
@@ -601,17 +601,17 @@ namespace Gloam.Core.Calibration
                         Severity = cctError > 1000 ? IssueSeverity.Error : IssueSeverity.Warning,
                         Category = IssueCategory.WhitePoint,
                         Message = $"White point CCT error: {cctError:F0}K",
-                        Details = $"Measured: {whiteMeasurement.Cct:F0}K, Target: {ColorMath.ChromaticityToCct(Target.WhitePoint):F0}K"
+                        Details = $"Measured: {CctOf(whiteMeasurement.Chromaticity):F0}K, Target: {CctOf(Target.WhitePoint):F0}K"
                     });
                 }
 
-                if (Math.Abs(whiteMeasurement.Duv) > 0.005)
+                if (Math.Abs(DuvOf(whiteMeasurement.Chromaticity)) > 0.005)
                 {
                     issues.Add(new CalibrationIssue
                     {
-                        Severity = Math.Abs(whiteMeasurement.Duv) > 0.01 ? IssueSeverity.Error : IssueSeverity.Warning,
+                        Severity = Math.Abs(DuvOf(whiteMeasurement.Chromaticity)) > 0.01 ? IssueSeverity.Error : IssueSeverity.Warning,
                         Category = IssueCategory.WhitePoint,
-                        Message = $"White point has {(whiteMeasurement.Duv > 0 ? "green" : "magenta")} tint (Duv: {whiteMeasurement.Duv:F4})",
+                        Message = $"White point has {(DuvOf(whiteMeasurement.Chromaticity) > 0 ? "green" : "magenta")} tint (Duv: {DuvOf(whiteMeasurement.Chromaticity):F4})",
                         Details = "Duv should be within ±0.005 for accurate white point"
                     });
                 }
@@ -705,7 +705,7 @@ namespace Gloam.Core.Calibration
     /// <summary>
     /// Measured display characteristics.
     /// </summary>
-    public class DisplayCharacteristics
+    public partial class DisplayCharacteristics
     {
         public required Chromaticity MeasuredRed { get; init; }
         public required Chromaticity MeasuredGreen { get; init; }
@@ -727,9 +727,9 @@ namespace Gloam.Core.Calibration
             }
         }
         [System.Text.Json.Serialization.JsonIgnore]
-        public double MeasuredCct => ColorMath.ChromaticityToCct(SafeChromaticity(MeasuredWhite, Chromaticity.D65));
+        public double MeasuredCct => ColorMath.ChromaticityToCct(SafeChromaticity(MeasuredWhite, Chromaticity.D65), Observer);
         [System.Text.Json.Serialization.JsonIgnore]
-        public double MeasuredDuv => ColorMath.CalculateDuv(SafeChromaticity(MeasuredWhite, Chromaticity.D65));
+        public double MeasuredDuv => ColorMath.CalculateDuv(SafeChromaticity(MeasuredWhite, Chromaticity.D65), Observer);
 
         /// <summary>
         /// Gets the RGB to XYZ matrix based on measured primaries.
