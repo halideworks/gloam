@@ -503,15 +503,21 @@ namespace Gloam.Core.Calibration
         }
 
         /// <summary>The wire PQ signal that produced <paramref name="nits"/> on the measured panel.</summary>
-        private static double InverseResponse(List<(double P, double Nits)> points, double nits)
+        /// <remarks>
+        /// Interpolates in PQ signal, not linear nits: PQ is strongly curved near black, so a
+        /// straight line in nits between the 0- and 2-nit ladder points aimed 0.5 nits at a
+        /// signal the panel shows as 0.055 nits.
+        /// </remarks>
+        internal static double InverseResponse(List<(double P, double Nits)> points, double nits)
         {
             if (nits <= points[0].Nits) return points[0].P;
             for (int i = 1; i < points.Count; i++)
             {
                 if (nits <= points[i].Nits)
                 {
-                    double span = points[i].Nits - points[i - 1].Nits;
-                    double t = span <= 1e-9 ? 0 : (nits - points[i - 1].Nits) / span;
+                    double q0 = TransferFunctions.PqInverseEotf(points[i - 1].Nits);
+                    double span = TransferFunctions.PqInverseEotf(points[i].Nits) - q0;
+                    double t = span <= 1e-12 ? 0 : (TransferFunctions.PqInverseEotf(nits) - q0) / span;
                     return points[i - 1].P + (points[i].P - points[i - 1].P) * t;
                 }
             }
