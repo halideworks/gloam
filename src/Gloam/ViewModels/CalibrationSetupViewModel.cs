@@ -605,7 +605,7 @@ namespace Gloam.ViewModels
                 : null;
 
             SelectCorrectionPath(prefs?.MeterCorrectionPath, addIfMissing: !string.IsNullOrEmpty(prefs?.MeterCorrectionPath));
-            SelectSavedTarget(prefs?.CalibTargetName); SelectedObserverChoice = new(CieObservers.Parse(prefs?.CalibObserver));
+            SelectSavedTarget(prefs?.CalibTargetName); SelectedObserverChoice = new(CieObservers.Parse(prefs?.CalibObserver)); LoadToneMapPrefs(prefs);
 
             DetectedDisplayType = monitor != null ? DetectPanelType(monitor) : null;
 
@@ -1156,7 +1156,7 @@ namespace Gloam.ViewModels
 
             ResultMonitor = _selectedMonitor?.Model ?? (_monitors.Count > 0 ? _monitors[0] : null);
 
-            var target = (Targets.FirstOrDefault(t => t.IsSelected)?.Target ?? StandardTargets.SrgbGamma22).ForObserver(SelectedObserver);
+            var target = WithSelectedToneMap((Targets.FirstOrDefault(t => t.IsSelected)?.Target ?? StandardTargets.SrgbGamma22).ForObserver(SelectedObserver));
             ResultTarget = WhitePointOnly ? target.AsWhitePointOnly() : target;
             ResultPreset = _preset;
             ResultDisplayType = _displayType;
@@ -1170,9 +1170,9 @@ namespace Gloam.ViewModels
                 _settingsManager?.SetCalibrationPrefs(
                     ResultMonitor.MonitorDevicePath, correction,
                     _displayType.ToString(), WhitePointOnly,
-                    target.Name, _preset.ToString(), SelectedObserver);
+                    target.Name, _preset.ToString(), SelectedObserver, SelectedToneMap);
 
-            Log.Info($"CalibrationSetup.Start: Monitor={ResultMonitor?.FriendlyName ?? "null"}, Target={ResultTarget?.Name ?? "null"}, Observer={SelectedObserver.DisplayName()}, DisplayType={_displayType}, " +
+            Log.Info($"CalibrationSetup.Start: Monitor={ResultMonitor?.FriendlyName ?? "null"}, Target={ResultTarget?.Name ?? "null"}, Observer={SelectedObserver.DisplayName()}, HdrToneMap={target.ToneMap?.ToString() ?? "none"}, DisplayType={_displayType}, " +
                      $"Correction={(correction != null ? System.IO.Path.GetFileName(correction) : "built-in")}, Colorimeter={(ColorimeterService != null ? "present" : "null")}, " +
                      $"{(MeterCalibrationText.Length > 0 ? MeterCalibrationText : "Meter calibration: n/a")}");
 

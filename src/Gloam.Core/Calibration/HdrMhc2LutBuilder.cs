@@ -68,7 +68,10 @@ namespace Gloam.Core.Calibration
         public static Result Build(
             IEnumerable<MeasurementResult> measurements,
             double sdrWhiteNits,
-            double matrixNeutralScale = 1.0)
+            double matrixNeutralScale = 1.0,
+            HdrToneMap? toneMap = null,
+            double panelPeakNits = 0.0,
+            HighlightPeak? highlight = null)
         {
             if (!double.IsFinite(sdrWhiteNits) || sdrWhiteNits < 40 || sdrWhiteNits > 1000)
                 throw new ArgumentOutOfRangeException(nameof(sdrWhiteNits),
@@ -120,6 +123,10 @@ namespace Gloam.Core.Calibration
             if (peakNits <= blackNits * 1.5)
                 throw new InvalidOperationException(
                     $"Measured HDR grayscale has almost no range ({blackNits:F2}–{peakNits:F2} nits) - readings look invalid.");
+
+            if (toneMap != null && !wireExact)
+                throw new InvalidOperationException(
+                    "HDR brightness scaling and roll-off need the HDR wire-ladder measurements. Re-run the calibration in HDR mode.");
 
             var lut = new double[LutSamples];
             double blendStartNits, blendEndNits;
@@ -178,6 +185,21 @@ namespace Gloam.Core.Calibration
 
                 // Analytic passthrough: identity — preserves the panel's own behavior.
                 double analytic = p;
+
+                // A tone map changes only the aim; correction and the hand-over to the panel
+                // above the measured range work as for exact PQ. Its ceiling is the measured
+                // highlight peak, or else the panel's reported peak, which the ladder (topping
+                // out below it) cannot show.
+                if (toneMap != null)
+                {
+                    desired = toneMap.Map(desired, highlight?.PeakNits ?? (panelPeakNits > peakNits ? panelPeakNits : peakNits));
+                    analytic = TransferFunctions.PqInverseEotf(desired);
+                }
+
+                // Above the ladder, a measured highlight response replaces "request = output",
+                // so highlights reach the real peak and stop at the request that gets there.
+                if (highlight != null)
+                    analytic = highlight.RequestSignalFor(desired);
 
                 double v;
                 if (desired >= blendEndNits)

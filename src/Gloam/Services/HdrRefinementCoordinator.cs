@@ -39,7 +39,8 @@ namespace Gloam.Services
                 CancellationToken, Task<HdrJointRefinement.Measurements>> MeasureAsync,
             Action<string, string?>? RecordInstalled,
             Action<Installation> InstallationCompleted,
-            IProgress<HdrRefinementLoop.PassProgress>? Progress = null);
+            IProgress<HdrRefinementLoop.PassProgress>? Progress = null,
+            HighlightPeak? Highlight = null);
 
         internal sealed record Result(
             HdrJointRefinement.Outcome Outcome,
@@ -87,7 +88,8 @@ namespace Gloam.Services
                         measurements: config.NativeMeasurements,
                         profileNameOverride: BuildRefinedProfileName(config.InstalledProfileName),
                         hdrLutsOverride: candidate.Luts,
-                        xyzCorrectionOverride: candidate.XyzCorrection);
+                        xyzCorrectionOverride: candidate.XyzCorrection,
+                        highlight: config.Highlight);
                     if (!install.Success)
                     {
                         if (IsGamutLimitError(install.Error))

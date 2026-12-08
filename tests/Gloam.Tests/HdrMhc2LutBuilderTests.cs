@@ -185,7 +185,7 @@ namespace Gloam.Tests
         private static readonly double[] Ladder = { 0, 2, 4, 8, 16, 32, 64, 100, 150, 220, 320, 450, 650, 1000 };
 
         /// <summary>Wire-ladder measurements: requested nits sets the exact wire position.</summary>
-        private static List<MeasurementResult> SimulateWireLadder(Func<double, double> panelNitsOfPq)
+        internal static List<MeasurementResult> SimulateWireLadder(Func<double, double> panelNitsOfPq)
         {
             return Ladder.Select((n, i) =>
             {

@@ -217,7 +217,7 @@ namespace Gloam.Core.Calibration
             IReadOnlyList<MeasurementResult>? measurements = null,
             string? profileNameOverride = null,
             HdrMhc2LutBuilder.Result? hdrLutsOverride = null,
-            double[,]? xyzCorrectionOverride = null)
+            double[,]? xyzCorrectionOverride = null, HighlightPeak? highlight = null)
         {
             if (string.IsNullOrEmpty(monitor.MonitorDevicePath))
                 return new InstallResult(false, "", "Monitor has no device path; cannot associate a profile.");
@@ -306,7 +306,7 @@ namespace Gloam.Core.Calibration
                         Log.Info("CalibrationProfileInstaller: HDR LUT override composed scale " +
                                  $"{hdrLutsOverride.MatrixNeutralScale:F6} but this install needs {uniformScale:F6} — " +
                                  "the matrix changed since the override was built; rebuilding from measurements.");
-                    try { hdrLuts = HdrMhc2LutBuilder.Build(measurements!, monitor.SdrWhiteLevel, uniformScale); }
+                    try { hdrLuts = HdrMhc2LutBuilder.Build(measurements!, monitor.SdrWhiteLevel, uniformScale, target.ToneMap, monitor.HdrPeakNits, highlight); }
                     catch (Exception ex) { return new InstallResult(false, "", $"HDR LUT generation failed: {ex.Message}"); }
                 }
                 installedHdrLuts = hdrLuts;
@@ -325,9 +325,9 @@ namespace Gloam.Core.Calibration
                     double.IsFinite(hdrLuts.MeasuredPeakNits) &&
                     hdrLuts.MeasuredPeakNits > hdrLuts.MeasuredBlackNits;
                 headerMinNits = measuredRangeValid ? hdrLuts.MeasuredBlackNits : 0.0;
-                headerMaxNits = measuredRangeValid
-                    ? hdrLuts.MeasuredPeakNits
-                    : (monitor.HdrPeakNits > 50 ? monitor.HdrPeakNits : hdrLuts.MeasuredPeakNits);
+                headerMaxNits = target.ToneMap?.ContentPeakNits(highlight?.PeakNits ?? Math.Max(monitor.HdrPeakNits, hdrLuts.MeasuredPeakNits))
+                    ?? highlight?.PeakNits ?? (measuredRangeValid ? hdrLuts.MeasuredPeakNits
+                    : (monitor.HdrPeakNits > 50 ? monitor.HdrPeakNits : hdrLuts.MeasuredPeakNits));
             }
 
             // Windows applies the MHC2 matrix sandwiched between fixed sRGB↔XYZ conversions,

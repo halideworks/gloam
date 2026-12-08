@@ -150,7 +150,7 @@ namespace Gloam
             CalibrationSettings? PreviousSettings = null,
             double PatchSize = 600, double PatchOffsetX = 0, double PatchOffsetY = 0,
             bool CaptureSounds = false,
-            string? MeasurementDefaultProfile = null);
+            string? MeasurementDefaultProfile = null, HighlightPeak? Highlight = null);
         private ApplyContext? _applyContext;
         private bool _profileApplied;
         private bool _measurementInstallBlocked;
@@ -1430,7 +1430,7 @@ namespace Gloam
                 var result = CalibrationProfileInstaller.Install(
                     installMonitor, _activeCharacterization, EffectiveTarget(ctx),
                     ctx.LutR, ctx.LutG, ctx.LutB, ctx.WhiteLevel,
-                    hdrMode: ctx.HdrMode, measurements: _measurements);
+                    hdrMode: ctx.HdrMode, measurements: _measurements, highlight: ctx.Highlight);
 
                 if (result.Success)
                 {
@@ -1740,13 +1740,13 @@ namespace Gloam
             int itpCount = 0, itpSkipped = 0;
             foreach (var (requested, m) in readings)
             {
-                double err = (m.Xyz.Y - requested) / requested;
+                double expected = ExpectedNits(ctx, requested), err = (m.Xyz.Y - expected) / expected;
                 sumAbsErr += Math.Abs(err);
                 if (Math.Abs(err) > Math.Abs(worstErr)) { worstErr = err; worstNits = requested; }
 
-                // D65 gray in the calibration's observer at the requested absolute luminance - the PQ spec target.
+                // D65 gray in the calibration's observer at the expected (PQ or tone-mapped) luminance.
                 var d65 = (_profile?.Target.Observer ?? CieObserver.Cie1931_2).D65();
-                var target = new CieXyz(requested * d65.X / d65.Y, requested, requested * (1 - d65.X - d65.Y) / d65.Y);
+                var target = new CieXyz(expected * d65.X / d65.Y, expected, expected * (1 - d65.X - d65.Y) / d65.Y);
                 double itp = CalibrationVerifier.DeltaEItp(m.Xyz, target);
                 // DeltaEItp can be non-finite for non-physical readings; one NaN would
                 // poison the whole average, so exclude and count instead.
@@ -1869,7 +1869,7 @@ namespace Gloam
                     Array.Empty<MeasurementResult>());
 
             var metrics = CalibrationVerifier.GradeColoredHdr(
-                readings.Select(r => (r.S, r.M.Xyz)));
+                readings.Select(r => (ExpectedStimulus(ctx, r.S), r.M.Xyz)));
             foreach (var grade in metrics.Patches)
             {
                 Log.Info($"CalibrationReportWindow: Colored HDR {grade.Name,-11} -> {grade.MeasuredY,7:F1} nits " +
@@ -2057,7 +2057,7 @@ namespace Gloam
             bool hdrLive = !_isHistorical && _applyContext is { HdrMode: true, Colorimeter: not null };
             // HDR tone/color refine need the profile applied — the fit measures the residual
             // THROUGH the installed correction.
-            bool hdrRefineReady = hdrLive && _profileApplied && _profileEnabled && _installedHdrLuts != null;
+            bool hdrRefineReady = hdrLive && _profileApplied && _profileEnabled && _installedHdrLuts != null && EffectiveTarget(_applyContext!).ToneMap == null;
 
             RefineHdrMenuItem.Visibility = hdrLive ? Visibility.Visible : Visibility.Collapsed;
             RefineHdrMenuItem.IsEnabled = hdrRefineReady && !_probeBusy;
@@ -2267,7 +2267,7 @@ namespace Gloam
                             Vm.StatusText = p.Pass == 0
                                 ? "Measuring HDR tone and color through the installed profile…"
                                 : $"Joint pass {p.Pass}/{p.MaxPasses}: {p.Phase}…";
-                        })),
+                        }), ctx.Highlight),
                     probe.Token);
                 var outcome = coordinated.Outcome;
 
@@ -2688,7 +2688,7 @@ namespace Gloam
                         ctx.Monitor, _activeCharacterization!, target,
                         ctx.LutR, ctx.LutG, ctx.LutB, ctx.WhiteLevel,
                         hdrMode: ctx.HdrMode, measurements: _measurements,
-                        profileNameOverride: TrimPreviewName(ctx, _trimNameToggle));
+                        profileNameOverride: TrimPreviewName(ctx, _trimNameToggle), highlight: ctx.Highlight);
                     if (!result.Success)
                         Log.Info($"CalibrationReportWindow: trim preview install failed: {result.Error}");
 

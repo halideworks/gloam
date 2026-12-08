@@ -1097,6 +1097,7 @@ namespace Gloam
             // target, which made it diverge and produced an SDR profile for an HDR panel.
             bool hdrMode = _targetMonitor?.IsHdrActive ?? false;
             _measuredInHdr = hdrMode;
+            _highlightPeak = hdrMode ? await RunPeakStepAsync() : null;
             _sessionCoordinator = new CalibrationSessionCoordinator(
                 new CalibrationSessionCoordinator.Config(
                     _colorimeterService,
@@ -1114,7 +1115,6 @@ namespace Gloam
             _sessionCoordinator.ErrorOccurred += Orchestrator_ErrorOccurred;
             _sessionCoordinator.PhaseChanged += Orchestrator_PhaseChanged;
 
-            // Start calibration
             _isCalibrationRunning = true;
             _isPaused = false;
             _isCancelled = false;
@@ -1792,9 +1792,9 @@ namespace Gloam
                     PatchOffsetX: _patchOffsetX,
                     PatchOffsetY: _patchOffsetY,
                     CaptureSounds: Vm.SoundOnCapture,
-                    MeasurementDefaultProfile: CalibrationProfileInstaller.GetCurrentDefaultProfile(monitor, _measuredInHdr)));
+                    MeasurementDefaultProfile: CalibrationProfileInstaller.GetCurrentDefaultProfile(monitor, _measuredInHdr),
+                    Highlight: _highlightPeak));
 
-                // Hands-free: the report applies the profile and verifies on open.
                 reportWindow.AutoApplyOnLoad = true;
             }
 

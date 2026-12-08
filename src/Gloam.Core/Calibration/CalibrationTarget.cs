@@ -102,6 +102,9 @@ namespace Gloam.Core.Calibration
         /// </summary>
         public CieObserver Observer { get; init; }
 
+        /// <summary>HDR brightness mapping; null tracks PQ exactly (see <see cref="HdrToneMap"/>).</summary>
+        public HdrToneMap? ToneMap { get; init; }
+
         /// <summary>
         /// This target as seen by <paramref name="observer"/>: a D65 white becomes D65 computed
         /// in that observer. Primaries keep their xy numbers, now read in that observer, since
@@ -120,14 +123,19 @@ namespace Gloam.Core.Calibration
 
         /// <summary>Clone of this target with a different white point (visual white trim).</summary>
         public CalibrationTarget WithWhitePoint(Chromaticity white, CieObserver? observer = null) =>
-            Copy(RedPrimary, GreenPrimary, BluePrimary, white, observer ?? Observer);
+            Copy(RedPrimary, GreenPrimary, BluePrimary, white, observer ?? Observer, ToneMap);
 
         /// <summary>Clone of this target with different primaries; white and observer are kept.</summary>
         public CalibrationTarget WithPrimaries(Chromaticity red, Chromaticity green, Chromaticity blue) =>
-            Copy(red, green, blue, WhitePoint, Observer);
+            Copy(red, green, blue, WhitePoint, Observer, ToneMap);
+
+        /// <summary>Clone of this target with a different HDR brightness mapping.</summary>
+        public CalibrationTarget WithToneMap(HdrToneMap? toneMap) =>
+            Copy(RedPrimary, GreenPrimary, BluePrimary, WhitePoint, Observer, toneMap);
 
         private CalibrationTarget Copy(
-            Chromaticity red, Chromaticity green, Chromaticity blue, Chromaticity white, CieObserver observer) => new()
+            Chromaticity red, Chromaticity green, Chromaticity blue, Chromaticity white, CieObserver observer,
+            HdrToneMap? toneMap) => new()
         {
             Name = Name,
             Description = Description,
@@ -142,6 +150,7 @@ namespace Gloam.Core.Calibration
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = WhitePointOnly,
             Observer = observer,
+            ToneMap = toneMap,
         };
 
         /// <summary>Clone of this target with <see cref="WhitePointOnly"/> set.</summary>
@@ -160,6 +169,7 @@ namespace Gloam.Core.Calibration
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = true,
             Observer = Observer,
+            ToneMap = ToneMap,
         };
 
         /// <summary>
@@ -184,6 +194,7 @@ namespace Gloam.Core.Calibration
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = WhitePointOnly,
             Observer = Observer,
+            ToneMap = ToneMap,
         };
 
         /// <summary>
