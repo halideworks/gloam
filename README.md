@@ -121,6 +121,37 @@ For HDR desktop calibration, use **HDR Desktop PQ (sRGB gamut)**. When a panel a
 
 Every number in the report is measured through the installed profile, not predicted. The method, and what it does not claim, is written up in the [whitepaper](https://getgloam.org/whitepaper).
 
+### Observer
+
+The setup dialog has an **Observer** choice per monitor. CIE 1931 2° is the default, and calibrations with it behave exactly as before. On narrow-band displays such as QD-OLED and laser projectors, two colors that match in CIE 1931 can look different to a real viewer. A newer color-matching function, such as Shaw & Fairchild 1997 2° or CIE 2015 2°, predicts what a viewer sees more closely on those panels.
+
+With another observer selected:
+
+- The meter reads in that observer. Gloam passes it to `spotread` together with the `.ccss`, so a colorimeter needs a `.ccss` correction.
+- Targets are worked out in that observer. D65 keeps its spectrum, so its xy changes (Shaw & Fairchild: 0.3076, 0.3267).
+- The report gives Lab, ΔE, CCT and Duv in that observer and names it. The installed profile's name carries the observer too.
+- The last observer used is remembered per monitor.
+
+Gloam gets each observer's white points and blackbody locus from ArgyllCMS's `spec2cie` at runtime. No color-matching data is bundled in Gloam.
+
+For HDR targets in a non-1931 observer, a primary the panel cannot reach is moved toward the panel's own pure subpixel, not toward white. An out-of-range blue then shows as the panel's deepest blue, slightly dimmer, rather than washed out. This uses the panel's EDID primaries.
+
+### HDR brightness and highlights
+
+HDR calibration has two optional settings in the setup dialog:
+
+- **Brightness scale** (100%, 75%, 50%) multiplies every HDR brightness. At 50%, 1000-nit content shows at 500 nits, so content mastered brighter than the panel keeps more of its range.
+- **Highlight roll-off** (off, 1000-nit content, 4000-nit content) compresses brightness above a knee so the content peak lands on the panel peak instead of clipping. It uses the BT.2390 curve.
+
+When either is set, the profile tells Windows the brightest content it handles. Apps then pass highlights through instead of squeezing them to the panel's peak first.
+
+At the start of an HDR run, a **highlight peak** step measures how bright small highlights really get:
+
+1. A small patch shows 200 nits with a live reading. Shrink it with the slider until the reading starts to fall, then widen it a step. That is the smallest patch the meter reads fully.
+2. **Measure peak** steps the requested brightness from 200 to 10,000 nits, with black between steps. It takes about a minute.
+
+OLED brightness limiting depends on how much of the screen is lit, so this peak usually differs from the figure Windows reports. The profile uses the measured peak as the roll-off ceiling and as the peak it reports to apps, and above the main ladder it follows the small-patch response. **Skip** keeps the Windows-reported peak.
+
 ### Hardware validation
 
 Gloam's calibration model is pinned by golden fixtures: real recorded measurement sets replayed through the live pipeline on every CI run, so a modeling change that would alter what the pipeline computes from real panel data fails the build.
@@ -136,6 +167,7 @@ The second list is honest rather than modest. The code carries panel-specific ha
 - HDR display for the main SDR-in-HDR gamma fix.
 - No .NET runtime install required for official builds.
 - Colorimeter optional. Calibration uses ArgyllCMS, which Gloam can download automatically.
+- An ArgyllCMS installed with `winget install GraemeGill.ArgyllCMS` is found as well.
 
 ## Build From Source
 
