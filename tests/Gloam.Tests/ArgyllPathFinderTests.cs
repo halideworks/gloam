@@ -27,6 +27,25 @@ namespace Gloam.Tests
             }
         }
 
+        [Fact]
+        public void SearchWingetArgyll_FindsArgyllPackageBinFolders_Only()
+        {
+            string root = CreateTempDirectory();
+            try
+            {
+                string bin = Path.Combine(root, "GraemeGill.ArgyllCMS_Microsoft.Winget.Source_8wekyb3d8bbwe", "Argyll_V3.5.0", "bin");
+                Directory.CreateDirectory(bin);
+                Directory.CreateDirectory(Path.Combine(root, "Other.Package_x", "Argyll_V3.5.0", "bin"));
+
+                Assert.Equal(new[] { bin }, ArgyllPathFinder.SearchWingetArgyll(root));
+                Assert.Empty(ArgyllPathFinder.SearchWingetArgyll(Path.Combine(root, "missing")));
+            }
+            finally
+            {
+                DeleteDirectory(root);
+            }
+        }
+
         [Theory]
         [InlineData(@"..\dispwin.exe")]
         [InlineData(@"bin\dispwin.exe")]
