@@ -6,6 +6,8 @@ Fix washed-out SDR content in Windows HDR mode. Per-monitor gamma correction, a 
 [![Latest release](https://img.shields.io/github/v/release/halideworks/gloam?sort=semver)](https://github.com/halideworks/gloam/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 
+> **This is a fork.** It is [Torashin/gloam](https://github.com/Torashin/gloam), based on [halideworks/gloam](https://github.com/halideworks/gloam) by David Torcivia, itself descended from Dylan Raga's work (see [Credits](#credits)). What this fork adds is listed under [Changes in this fork](#changes-in-this-fork).
+
 ![Detail of a candlelit painting shown twice. Left, decoded by Windows with the sRGB curve: the dark background washes out to a flat brown-grey haze. Right, with Gloam's Gamma 2.2 correction: the background returns to a deep black the figure sits against, while the candle flames stay exactly as bright.](docs/media/hero-comparison.png)
 
 <sub>Rendered, not photographed: the source image is pushed through the same signal path the app implements (`TransferFunctions.cs`, `LutGenerator.cs`, and the Windows SDR-in-HDR wire model), once without Gloam and once with its Gamma 2.2 LUT, then re-encoded for an ordinary SDR screen. See [`scripts/render-comparison-images.py`](scripts/render-comparison-images.py). A screenshot cannot show this: the whole problem is that what the compositor sends to the panel differs from what gets captured.</sub>
@@ -195,6 +197,20 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Velopack install root: `%LOCALAPPDATA%\GloamApp`
 
 Use **Export Diagnostics** from the tray when reporting issues.
+
+## Changes in this fork
+
+The base is upstream `halideworks/gloam` at commit `264b7e6` ("Apply SDR calibration through the Advanced Color list", 8 October 2026). Everything below is new relative to it. The upstream project and its history are by David Torcivia and Dylan Raga. This fork's additions were written with the help of Claude (Anthropic) and tested by hand on one display, a Samsung G80SH QD-OLED with an i1 Display Pro. They are not pinned by golden fixtures from other panels.
+
+- **Selectable CIE observer per monitor.** CIE 1931 2° stays the default and behaves as before. Other choices: CIE 1964 10°, CIE 2015 2° and 10°, Stiles & Burch 1955 2°, Judd-Vos 1978 2° and Shaw & Fairchild 1997 2°. The observer goes to every `spotread` call with the `.ccss`, targets and reports are worked out in it, and the profile name carries it. White points and blackbody loci come from ArgyllCMS's `spec2cie` at runtime, so no colour-matching data is bundled. See [Observer](#observer).
+- **Unreachable HDR primaries stay saturated.** In a non-1931 observer, a primary the panel cannot reach moves toward the panel's own pure subpixel, not toward white (`NativeGamutFit`).
+- **HDR brightness scale and highlight roll-off.** A 100/75/50% brightness scale and BT.2390 roll-off for 1000- or 4000-nit content, with the profile header reporting the brightest content it handles. See [HDR brightness and highlights](#hdr-brightness-and-highlights).
+- **Small-patch HDR runs.** A patch-size step at the start of an HDR run, so OLED brightness limiting does not dim the readings. The whole run uses that patch on a black surround, and the brightness steps continue to 4000 nits requested so the panel's real clip is found.
+- **HDR LUT inversion in PQ signal.** Interpolating the inverse in linear nits crushed shadows (a 0.5-nit request landed at 0.055 nits). Two golden baselines were regenerated; only `HdrLutSamples` changed.
+- **Patch centring.** The alignment target and measuring patch are centred on the whole screen and no longer move when measuring starts.
+- **ArgyllCMS from winget.** Gloam finds installs under the winget package folders (`GraemeGill.ArgyllCMS_*`).
+
+Known limits: the display-match tool and the command-line tools stay on CIE 1931, and a full-gamut HDR correction can push wide-gamut colours past the panel's primaries. Use white-point-only correction if gradients band.
 
 ## License
 
