@@ -1097,6 +1097,7 @@ namespace Gloam
             // target, which made it diverge and produced an SDR profile for an HDR panel.
             bool hdrMode = _targetMonitor?.IsHdrActive ?? false;
             _measuredInHdr = hdrMode;
+            bool smallPatch = hdrMode && await RunPatchSizeStepAsync();
             _sessionCoordinator = new CalibrationSessionCoordinator(
                 new CalibrationSessionCoordinator.Config(
                     _colorimeterService,
@@ -1105,8 +1106,8 @@ namespace Gloam
                     hdrMode,
                     _targetMonitor,
                     _stateManager,
-                    _refinementRounds));
-
+                    _refinementRounds,
+                    smallPatch));
             _sessionCoordinator.DisplayPatchRequested += Orchestrator_DisplayPatchRequested;
             _sessionCoordinator.ProgressChanged += Orchestrator_ProgressChanged;
             _sessionCoordinator.StateChanged += Orchestrator_StateChanged;
@@ -1114,7 +1115,6 @@ namespace Gloam
             _sessionCoordinator.ErrorOccurred += Orchestrator_ErrorOccurred;
             _sessionCoordinator.PhaseChanged += Orchestrator_PhaseChanged;
 
-            // Start calibration
             _isCalibrationRunning = true;
             _isPaused = false;
             _isCancelled = false;
@@ -1695,7 +1695,7 @@ namespace Gloam
                     MeasuredWhite = _displayCharacterization.WhitePoint,
                     PeakLuminance = _displayCharacterization.PeakLuminance,
                     BlackLevel = _displayCharacterization.BlackLevel,
-                    MeasuredGamma = _displayCharacterization.MeasuredGamma
+                    MeasuredGamma = _displayCharacterization.MeasuredGamma, Observer = _calibrationTarget?.Observer ?? default
                 };
             }
 
@@ -1793,8 +1793,8 @@ namespace Gloam
                     PatchOffsetY: _patchOffsetY,
                     CaptureSounds: Vm.SoundOnCapture,
                     MeasurementDefaultProfile: CalibrationProfileInstaller.GetCurrentDefaultProfile(monitor, _measuredInHdr)));
-
                 // Hands-free: the report applies the profile and verifies on open.
+
                 reportWindow.AutoApplyOnLoad = true;
             }
 

@@ -359,7 +359,7 @@
                                      SecondaryRequested="PositioningBack_Click"/>
 
         <!-- Measurement Panel (shown during calibration) -->
-        <Grid Visibility="{Binding IsMeasurementVisible, Converter={StaticResource BoolToVis}}"
+        <Grid x:Name="MeasurementSurround" Visibility="{Binding IsMeasurementVisible, Converter={StaticResource BoolToVis}}"
               Background="{StaticResource DarkSurround}"
               MouseLeftButtonDown="PatchDrag_MouseDown" MouseMove="PatchDrag_MouseMove"
               MouseLeftButtonUp="PatchDrag_MouseUp" Cursor="SizeAll">
@@ -381,8 +381,9 @@
                 </Grid.RowDefinitions>
 
                 <!-- Color Patch Display. Shares the positioning patch's drag offset so the
-                     measured patch appears exactly where the probe was placed. -->
-                <Viewbox Grid.Row="0" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center">
+                     measured patch appears exactly where the probe was placed. Both span the
+                     whole window, so the panels below cannot shift the centre. -->
+                <Viewbox Grid.Row="0" Grid.RowSpan="2" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Viewbox.RenderTransform>
                         <TranslateTransform x:Name="MeasurementPatchTransform"/>
                     </Viewbox.RenderTransform>
@@ -398,7 +399,7 @@
                 </Viewbox>
 
                 <!-- Progress Overlay -->
-                <Border Grid.Row="1" Background="#CC1A1A1A" Padding="20,16">
+                <Border x:Name="ProgressStrip" Grid.Row="1" Background="#CC1A1A1A" Padding="20,16">
                     <Grid MaxWidth="600">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -460,6 +461,39 @@
                     </Grid>
                 </Border>
             </Grid>
+
+            <!-- Patch-size step (HDR only), over the progress strip. The patch itself is
+                 an FP16 renderer window centred where the measuring patch sits. -->
+            <Border x:Name="PatchSizePanel" VerticalAlignment="Bottom" Background="#F2171C23"
+                    Padding="24,20" Visibility="Collapsed" Cursor="Arrow"
+                    MouseLeftButtonDown="PatchSizePanel_MouseLeftButtonDown">
+                <StackPanel MaxWidth="620">
+                    <TextBlock Text="Patch size" Foreground="White" FontSize="18" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="SizeHelpText" TextWrapping="Wrap" TextAlignment="Center"
+                               Foreground="{StaticResource TextDim}" FontSize="13" Margin="0,0,0,14"/>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="SizeSlider" Minimum="24" Maximum="600" SmallChange="4" LargeChange="20"
+                                IsSnapToTickEnabled="True" TickFrequency="4" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SizeValueText" Grid.Column="1" Foreground="{StaticResource TextDim}"
+                                   FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="SizeReadingText" Foreground="White" FontSize="28" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,6,0,4"/>
+                    <TextBlock x:Name="SizeStatusText" Foreground="{StaticResource TextDim}" FontSize="12"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,14"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="SizeSkipButton" Content="Skip" Style="{StaticResource SubtleButton}"
+                                Margin="0,0,12,0" Padding="20,10"/>
+                        <Button x:Name="SizeGoButton" Content="Use this size" Style="{StaticResource ModernButton}"
+                                Padding="24,10"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <!-- Pause Overlay -->
             <Grid Background="#CC1A1A1A" Visibility="{Binding IsPauseOverlayVisible, Converter={StaticResource BoolToVis}}">

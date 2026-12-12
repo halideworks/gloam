@@ -15,7 +15,7 @@ namespace Gloam.Core.Calibration
     /// - IEC 61966-2-1:1999 - sRGB colour space
     /// - ITU-R BT.2100-2 - HDR television (PQ and HLG)
     /// </remarks>
-    public static class ColorMath
+    public static partial class ColorMath
     {
         private static readonly double[,] BradfordMatrix =
         {
@@ -592,67 +592,8 @@ namespace Gloam.Core.Calibration
             if (locus == null || locus.T.Length < 3)
                 return (6500.0, 0.0); // table build failed (does not happen in practice)
 
-            int n = locus.T.Length;
-
-            // 1) Nearest table point in (u,v).
-            int m = 0;
-            double bestSq = double.MaxValue;
-            for (int i = 0; i < n; i++)
-            {
-                double du = u - locus.U[i], dv = v - locus.V[i];
-                double sq = du * du + dv * dv;
-                if (sq < bestSq) { bestSq = sq; m = i; }
-            }
-            m = Math.Clamp(m, 1, n - 2);
-
-            double d1 = Hypot(u - locus.U[m - 1], v - locus.V[m - 1]);
-            double d2 = Hypot(u - locus.U[m],     v - locus.V[m]);
-            double d3 = Hypot(u - locus.U[m + 1], v - locus.V[m + 1]);
-            double t1 = locus.T[m - 1], t2 = locus.T[m], t3 = locus.T[m + 1];
-
-            // 2) Triangular solution (Ohno 2014, eqs. for the chord between m-1 and m+1).
-            double l = Hypot(locus.U[m + 1] - locus.U[m - 1], locus.V[m + 1] - locus.V[m - 1]);
-            double cctTri = t2;
-            double duvTri = 0.0;
-            if (l > 1e-15)
-            {
-                double xproj = (d1 * d1 - d3 * d3 + l * l) / (2.0 * l);
-                cctTri = t1 + (t3 - t1) * (xproj / l);
-                duvTri = Math.Sqrt(Math.Max(0.0, d1 * d1 - xproj * xproj));
-            }
-
-            // 3) Parabolic refinement (better for larger |Duv|).
-            double cctPar = cctTri, duvPar = duvTri;
-            double denom = (t3 - t2) * (t1 - t3) * (t2 - t1);
-            if (Math.Abs(denom) > 1e-30)
-            {
-                double a = (t1 * (d3 - d2) + t2 * (d1 - d3) + t3 * (d2 - d1)) / denom;
-                double b = -(t1 * t1 * (d3 - d2) + t2 * t2 * (d1 - d3) + t3 * t3 * (d2 - d1)) / denom;
-                double c = -(d1 * (t3 - t2) * t2 * t3 + d2 * (t1 - t3) * t1 * t3 + d3 * (t2 - t1) * t1 * t2) / denom;
-                if (Math.Abs(a) > 1e-30)
-                {
-                    cctPar = -b / (2.0 * a);
-                    duvPar = a * cctPar * cctPar + b * cctPar + c;
-                }
-            }
-
-            // Ohno: triangular is accurate near the locus; switch to parabolic when Duv is large.
-            double cct = duvTri < 0.002 ? cctTri : cctPar;
-            double duvMag = duvTri < 0.002 ? duvTri : Math.Abs(duvPar);
-
-            if (!double.IsFinite(cct)) cct = t2;
-            cct = Math.Clamp(cct, PlanckianMinKelvin, PlanckianMaxKelvin);
-
-            // 4) Sign: positive above the locus (green). Use the locus tangent at the foot point
-            //    and the offset from that foot, matching the CIE 1960 "green is positive" convention.
-            var foot = CctToChromaticity(cct);
-            var (fu, fv) = ToUcs1960(foot);
-            double tangentU = locus.U[m + 1] - locus.U[m - 1];
-            double tangentV = locus.V[m + 1] - locus.V[m - 1];
-            double cross = tangentU * (v - fv) - tangentV * (u - fu);
-            double duv = cross <= 0.0 ? duvMag : -duvMag;
-
-            return (cct, duv);
+            return OhnoSolve(u, v, locus.T, locus.U, locus.V, PlanckianMinKelvin, PlanckianMaxKelvin,
+                cct => ToUcs1960(CctToChromaticity(cct)));
         }
 
         private static (double U, double V) ToUcs1960(Chromaticity xy)

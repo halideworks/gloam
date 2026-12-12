@@ -83,7 +83,7 @@ namespace Gloam.ViewModels
         }
     }
 
-    public class CalibrationSetupViewModel : ObservableObject
+    public partial class CalibrationSetupViewModel : ObservableObject
     {
         private static readonly Brush SuccessBrush = CreateFrozen(Color.FromRgb(0x22, 0xC5, 0x5E));
         private static readonly Brush WarningBrush = CreateFrozen(Color.FromRgb(0xF5, 0x9E, 0x0B));
@@ -605,7 +605,7 @@ namespace Gloam.ViewModels
                 : null;
 
             SelectCorrectionPath(prefs?.MeterCorrectionPath, addIfMissing: !string.IsNullOrEmpty(prefs?.MeterCorrectionPath));
-            SelectSavedTarget(prefs?.CalibTargetName);
+            SelectSavedTarget(prefs?.CalibTargetName); SelectedObserverChoice = new(CieObservers.Parse(prefs?.CalibObserver)); LoadToneMapPrefs(prefs);
 
             DetectedDisplayType = monitor != null ? DetectPanelType(monitor) : null;
 
@@ -865,7 +865,7 @@ namespace Gloam.ViewModels
                          profile,
                          nightLightActive,
                          sdrAcmActive,
-                         MeterUsesGenericCalibration))
+                         MeterUsesGenericCalibration).Concat(ObserverPreflightMessages()))
             {
                 PreflightItems.Add(new CalibrationPreflightItem(item.Severity, item.Message, BrushForSeverity(item.Severity)));
             }
@@ -1156,7 +1156,7 @@ namespace Gloam.ViewModels
 
             ResultMonitor = _selectedMonitor?.Model ?? (_monitors.Count > 0 ? _monitors[0] : null);
 
-            var target = Targets.FirstOrDefault(t => t.IsSelected)?.Target ?? StandardTargets.SrgbGamma22;
+            var target = WithSelectedToneMap((Targets.FirstOrDefault(t => t.IsSelected)?.Target ?? StandardTargets.SrgbGamma22).ForObserver(SelectedObserver));
             ResultTarget = WhitePointOnly ? target.AsWhitePointOnly() : target;
             ResultPreset = _preset;
             ResultDisplayType = _displayType;
@@ -1165,14 +1165,14 @@ namespace Gloam.ViewModels
             // Meter spectral correction: applied to this session; all setup choices are
             // remembered per monitor for the next session.
             string? correction = SelectedCorrection?.Path;
-            ColorimeterService?.SetCorrectionFile(correction);
+            ColorimeterService?.SetCorrectionFile(correction); ColorimeterService?.SetObserver(SelectedObserver);
             if (ResultMonitor != null)
                 _settingsManager?.SetCalibrationPrefs(
                     ResultMonitor.MonitorDevicePath, correction,
                     _displayType.ToString(), WhitePointOnly,
-                    target.Name, _preset.ToString());
+                    target.Name, _preset.ToString(), SelectedObserver, SelectedToneMap);
 
-            Log.Info($"CalibrationSetup.Start: Monitor={ResultMonitor?.FriendlyName ?? "null"}, Target={ResultTarget?.Name ?? "null"}, DisplayType={_displayType}, " +
+            Log.Info($"CalibrationSetup.Start: Monitor={ResultMonitor?.FriendlyName ?? "null"}, Target={ResultTarget?.Name ?? "null"}, Observer={SelectedObserver.DisplayName()}, HdrToneMap={target.ToneMap?.ToString() ?? "none"}, DisplayType={_displayType}, " +
                      $"Correction={(correction != null ? System.IO.Path.GetFileName(correction) : "built-in")}, Colorimeter={(ColorimeterService != null ? "present" : "null")}, " +
                      $"{(MeterCalibrationText.Length > 0 ? MeterCalibrationText : "Meter calibration: n/a")}");
 

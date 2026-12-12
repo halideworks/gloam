@@ -118,9 +118,11 @@ namespace Gloam
                 return;
             }
 
-            var target = CalibrationProfileInstaller.TargetFromProfileName(profile.Mhc2ProfileName)
+            // The observer the active profile was calibrated in, read from its name.
+            var observer = ProfileNameObserver.FromProfileName(profile.Mhc2ProfileName);
+            var target = (CalibrationProfileInstaller.TargetFromProfileName(profile.Mhc2ProfileName)
                 ?? StandardTargets.GetByName(profile.CalibTargetName ?? string.Empty)
-                ?? StandardTargets.SrgbGamma22;
+                ?? StandardTargets.SrgbGamma22).ForObserver(observer);
             bool hdrMode = monitor.IsHdrActive;
             if (target.IsHdr != hdrMode)
             {
@@ -156,6 +158,7 @@ namespace Gloam
                 if (Enum.TryParse<DisplayType>(profile.CalibDisplayType, out var displayType))
                     colorimeter.SetDisplayType(displayType);
                 colorimeter.SetCorrectionFile(profile.MeterCorrectionPath);
+                colorimeter.SetObserver(observer);
 
                 // Same ramp quiescence as the verify sweep: gamma preference / night mode
                 // must not ride the GPU ramp while we measure through the installed profile
@@ -217,7 +220,7 @@ namespace Gloam
                     ProfileId = profile.CalibrationProfileId,
                     ProfileName = profile.Mhc2ProfileName,
                     HdrMode = hdrMode,
-                    TargetName = target.Name,
+                    TargetName = target.LabelWithObserver(),
                     InstrumentModel = colorimeter.ConnectedColorimeter?.Model,
                     MeterCorrectionFile = System.IO.Path.GetFileName(profile.MeterCorrectionPath ?? string.Empty),
                     AvgDeltaE2000 = grade.AvgDeltaE2000,
