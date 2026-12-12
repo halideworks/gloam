@@ -145,12 +145,9 @@ HDR calibration has two optional settings in the setup dialog:
 
 When either is set, the profile tells Windows the brightest content it handles. Apps then pass highlights through instead of squeezing them to the panel's peak first.
 
-At the start of an HDR run, a **highlight peak** step measures how bright small highlights really get:
+OLED brightness limiting depends on how much of the screen is lit, so an HDR run starts with a **patch size** step. A small patch shows 200 nits with a live reading. Shrink it with the slider until the reading starts to fall, then widen it a step: that is the smallest patch the meter reads fully. The whole run then measures that patch on a black screen.
 
-1. A small patch shows 200 nits with a live reading. Shrink it with the slider until the reading starts to fall, then widen it a step. That is the smallest patch the meter reads fully.
-2. **Measure peak** steps the requested brightness from 200 to 10,000 nits, with black between steps. It takes about a minute.
-
-OLED brightness limiting depends on how much of the screen is lit, so this peak usually differs from the figure Windows reports. The profile uses the measured peak as the roll-off ceiling and as the peak it reports to apps, and above the main ladder it follows the small-patch response. **Skip** keeps the Windows-reported peak.
+With a small patch, the brightness steps run past the panel's peak, up to 4000 nits requested. The profile stops at the lowest request that gets within 2% of the measured peak, uses that peak as the roll-off ceiling, and reports it to apps. **Skip** keeps the normal patch, and the steps stop near the peak Windows reports.
 
 ### Hardware validation
 

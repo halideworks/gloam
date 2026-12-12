@@ -150,7 +150,7 @@ namespace Gloam
             CalibrationSettings? PreviousSettings = null,
             double PatchSize = 600, double PatchOffsetX = 0, double PatchOffsetY = 0,
             bool CaptureSounds = false,
-            string? MeasurementDefaultProfile = null, HighlightPeak? Highlight = null);
+            string? MeasurementDefaultProfile = null);
         private ApplyContext? _applyContext;
         private bool _profileApplied;
         private bool _measurementInstallBlocked;
@@ -1430,7 +1430,7 @@ namespace Gloam
                 var result = CalibrationProfileInstaller.Install(
                     installMonitor, _activeCharacterization, EffectiveTarget(ctx),
                     ctx.LutR, ctx.LutG, ctx.LutB, ctx.WhiteLevel,
-                    hdrMode: ctx.HdrMode, measurements: _measurements, highlight: ctx.Highlight);
+                    hdrMode: ctx.HdrMode, measurements: _measurements);
 
                 if (result.Success)
                 {
@@ -2267,7 +2267,7 @@ namespace Gloam
                             Vm.StatusText = p.Pass == 0
                                 ? "Measuring HDR tone and color through the installed profile…"
                                 : $"Joint pass {p.Pass}/{p.MaxPasses}: {p.Phase}…";
-                        }), ctx.Highlight),
+                        })),
                     probe.Token);
                 var outcome = coordinated.Outcome;
 
@@ -2688,7 +2688,7 @@ namespace Gloam
                         ctx.Monitor, _activeCharacterization!, target,
                         ctx.LutR, ctx.LutG, ctx.LutB, ctx.WhiteLevel,
                         hdrMode: ctx.HdrMode, measurements: _measurements,
-                        profileNameOverride: TrimPreviewName(ctx, _trimNameToggle), highlight: ctx.Highlight);
+                        profileNameOverride: TrimPreviewName(ctx, _trimNameToggle));
                     if (!result.Success)
                         Log.Info($"CalibrationReportWindow: trim preview install failed: {result.Error}");
 

@@ -23,7 +23,8 @@ namespace Gloam.Services
             bool HdrMode,
             MonitorInfo? Monitor,
             CalibrationStateManager? StateManager,
-            int RefinementRounds);
+            int RefinementRounds,
+            bool LadderToClip = false);
 
         internal sealed record ArtifactProgress(string Phase, double Percent, string Label);
 
@@ -147,9 +148,9 @@ namespace Gloam.Services
         private void ConfigureHdrPatches()
         {
             if (!_config.HdrMode || _config.Monitor == null) return;
-            _orchestrator.AdditionalPatches = HdrWirePatchSet.Build(_config.Monitor.HdrPeakNits);
+            _orchestrator.AdditionalPatches = HdrWirePatchSet.Build(_config.Monitor.HdrPeakNits, _config.LadderToClip);
             Log.Info($"CalibrationSessionCoordinator: appended {_orchestrator.AdditionalPatches.Count} HDR wire-ladder patches " +
-                     $"(panel peak {_config.Monitor.HdrPeakNits:F0} nits).");
+                     (_config.LadderToClip ? "up to the panel's clip on the small patch." : $"(panel peak {_config.Monitor.HdrPeakNits:F0} nits)."));
         }
 
         private void ForwardDisplayPatchRequested(object? sender, DisplayPatchEventArgs e) =>

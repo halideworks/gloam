@@ -12,10 +12,9 @@ namespace Gloam
         private double ExpectedNits(ApplyContext ctx, double requestedNits) =>
             EffectiveTarget(ctx).ToneMap is { } map ? map.Map(requestedNits, ToneMapPeakNits(ctx)) : requestedNits;
 
-        // The ceiling the installed curve used (the measured highlight peak; without one, the
-        // panel's reported peak or the ladder top when that is higher), so checks and curve agree.
-        private double ToneMapPeakNits(ApplyContext ctx) => ctx.Highlight?.PeakNits ??
-            System.Math.Max(ctx.Monitor.HdrPeakNits, _installedHdrLuts?.MeasuredPeakNits ?? 0.0);
+        // The ceiling the installed curve used, so checks and curve agree.
+        private double ToneMapPeakNits(ApplyContext ctx) => _installedHdrLuts?.ToneMapCeiling(ctx.Monitor.HdrPeakNits) ??
+            ctx.Monitor.HdrPeakNits;
 
         /// <summary>
         /// A coloured HDR stimulus with its reference brightness tone-mapped. The colour is
