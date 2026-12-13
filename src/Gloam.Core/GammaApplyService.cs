@@ -39,6 +39,7 @@ namespace Gloam.Core
             MonitorInfo Monitor,
             GamerProfileRule Profile,
             int LockedKelvin,
+            int LockedBrightnessPercent,
             DateTime StartedUtc,
             int SignalKey,
             IReadOnlyList<GamerSignalDiagnostic> Diagnostics);
@@ -168,7 +169,7 @@ namespace Gloam.Core
             lock (_policyLock)
             {
                 var next = new Dictionary<IntPtr, ActiveGamerSession>();
-                int scheduledKelvin = _nightModeService.CurrentNightKelvin;
+                var scheduledOutput = _nightModeService.CurrentNightOutput;
 
                 foreach (var assignment in incoming)
                 {
@@ -194,7 +195,8 @@ namespace Gloam.Core
                     next[monitor.HMonitor] = new ActiveGamerSession(
                         monitor,
                         profile,
-                        scheduledKelvin,
+                        scheduledOutput.Kelvin,
+                        scheduledOutput.BrightnessPercent,
                         DateTime.UtcNow,
                         signalKey,
                         diagnostics);
@@ -356,7 +358,9 @@ namespace Gloam.Core
             bool explicitPreview = manualCalibration != null || nightKelvinOverride.HasValue;
             if (explicitPreview) gamerSession = null;
 
-            int currentKelvin = nightKelvinOverride ?? _nightModeService.CurrentNightKelvin;
+            var scheduledOutput = _nightModeService.CurrentNightOutput;
+            int currentKelvin = nightKelvinOverride ?? scheduledOutput.Kelvin;
+            int brightnessPercent = explicitPreview || nightModeBlocked ? 100 : scheduledOutput.BrightnessPercent;
             if (nightModeBlocked) currentKelvin = 6500;
 
             GammaMode effectiveMode = mode;
@@ -364,6 +368,10 @@ namespace Gloam.Core
             if (gamerSession != null)
             {
                 currentKelvin = ResolveGamerKelvin(gamerSession, currentKelvin);
+                if (gamerSession.Profile.NightPolicy == GamerNightPolicy.ForceDaylight)
+                    brightnessPercent = 100;
+                else if (!nightModeBlocked && gamerSession.Profile.GameplayLock)
+                    brightnessPercent = gamerSession.LockedBrightnessPercent;
                 if (gamerSession.Profile.OverrideGamma)
                     effectiveMode = gamerSession.Profile.GammaMode;
                 if (gamerSession.Profile.NightPolicy == GamerNightPolicy.NightOps)
@@ -372,7 +380,11 @@ namespace Gloam.Core
 
             // The global hotkey is the final authority and can always recover neutral output,
             // including from a Night Ops game profile.
-            if (NightModeManuallyDisabled) currentKelvin = 6500;
+            if (NightModeManuallyDisabled)
+            {
+                currentKelvin = 6500;
+                brightnessPercent = 100;
+            }
 
             bool nightModeActive = nightKelvinOverride.HasValue || currentKelvin < 6450;
 
@@ -401,6 +413,8 @@ namespace Gloam.Core
                 calibration.ShadowDetailStrength = gamerSession.Profile.ShadowDetailStrength;
                 calibration.ShadowDetailPivot = gamerSession.Profile.ShadowDetailPivot;
             }
+
+            calibration.Brightness *= brightnessPercent / 100.0;
 
             if (nightModeActive)
             {
@@ -561,7 +575,7 @@ namespace Gloam.Core
 
                 calibration.Temperature = (solution.Kelvin - 6500) / 70.0;
                 calibration.TemperatureOffset = 0.0;
-                calibration.Brightness = solution.BrightnessPercent;
+                calibration.Brightness = Math.Min(calibration.Brightness, solution.BrightnessPercent);
 
                 // Log once per distinct solution per monitor — fades re-solve at up to 4 Hz.
                 int logKey = HashCode.Combine(solution.Kelvin, (int)solution.BrightnessPercent, solution.CeilingMet);
@@ -640,14 +654,7 @@ namespace Gloam.Core
                 MelanopicEdiCeiling = profile.NightOpsMelanopicCeiling,
                 Schedule = (source.Schedule ?? new List<NightModeSchedulePoint>())
                     .Where(point => point != null)
-                    .Select(point => new NightModeSchedulePoint
-                    {
-                        TriggerType = point.TriggerType,
-                        Time = point.Time,
-                        OffsetMinutes = point.OffsetMinutes,
-                        TargetKelvin = point.TargetKelvin,
-                        FadeMinutes = point.FadeMinutes
-                    })
+                    .Select(point => point.CloneNormalized())
                     .ToList()
             };
         }

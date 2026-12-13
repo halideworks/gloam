@@ -294,14 +294,7 @@ namespace Gloam.Core
             foreach (var point in schedule)
             {
                 if (point == null) continue;
-                cloned.Add(new NightModeSchedulePoint
-                {
-                    TriggerType = point.TriggerType,
-                    Time = NightModeSettings.NormalizeTimeOfDay(point.Time),
-                    OffsetMinutes = NightModeSettings.ClampOffsetMinutes(point.OffsetMinutes),
-                    TargetKelvin = NightModeSettings.ClampKelvin(point.TargetKelvin),
-                    FadeMinutes = NightModeSettings.ClampFadeMinutes(point.FadeMinutes)
-                });
+                cloned.Add(point.CloneNormalized());
             }
 
             return cloned;

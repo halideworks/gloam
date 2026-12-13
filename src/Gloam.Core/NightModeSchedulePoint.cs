@@ -20,7 +20,18 @@ namespace Gloam.Core
         public double OffsetMinutes { get; set; }
         
         public int TargetKelvin { get; set; } = 6500;
+        public int TargetBrightnessPercent { get; set; } = 100;
         public int FadeMinutes { get; set; } = 30;
+
+        internal NightModeSchedulePoint CloneNormalized() => new()
+        {
+            TriggerType = TriggerType,
+            Time = NightModeSettings.NormalizeTimeOfDay(Time),
+            OffsetMinutes = NightModeSettings.ClampOffsetMinutes(OffsetMinutes),
+            TargetKelvin = NightModeSettings.ClampKelvin(TargetKelvin),
+            TargetBrightnessPercent = Math.Clamp(TargetBrightnessPercent, 10, 100),
+            FadeMinutes = NightModeSettings.ClampFadeMinutes(FadeMinutes)
+        };
         
         public TimeSpan GetTimeOfDay(double? lat, double? lon)
         {

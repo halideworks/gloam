@@ -93,6 +93,8 @@ namespace Gloam.Tests
             var vm = new SchedulePointViewModel(model);
 
             vm.TargetKelvin = 10_000;
+            vm.FadeMinutes = 360;
+            Assert.Equal(360, model.FadeMinutes);
             vm.FadeMinutes = 10_000;
 
             Assert.Equal(NightModeSettings.MaxKelvin, model.TargetKelvin);
@@ -103,6 +105,51 @@ namespace Gloam.Tests
 
             Assert.Equal(NightModeSettings.MinKelvin, model.TargetKelvin);
             Assert.Equal(0, model.FadeMinutes);
+        }
+
+        [Theory]
+        [InlineData(7, 19, 360, 360)]
+        [InlineData(19, 7, 360, 360)]
+        [InlineData(21, 1, 360, 240)]
+        public void FadeDuration_FinishesByTheNextTrigger(int start, int next, int requested, int expected)
+        {
+            Assert.Equal(expected, NightModeService.GetEffectiveFadeMinutes(
+                requested, TimeSpan.FromHours(start), TimeSpan.FromHours(next)));
+        }
+
+        [Fact]
+        public void BrightnessOnlySchedule_DimsThroughALongFadeAndRestoresWhenDisabled()
+        {
+            var now = DateTime.Now.TimeOfDay;
+            var settings = new NightModeSettings
+            {
+                Enabled = true,
+                Schedule =
+                {
+                    new() { Time = now - TimeSpan.FromHours(9), FadeMinutes = 0 },
+                    new() { Time = now - TimeSpan.FromHours(3), FadeMinutes = 360, TargetBrightnessPercent = 20 }
+                }
+            };
+            var saved = NightModeSettingsData.FromNightModeSettings(settings);
+            using var service = new NightModeService(saved.ToNightModeSettings());
+
+            service.Refresh();
+
+            Assert.Equal((6500, 60), service.CurrentNightOutput);
+            Assert.True(service.IsNightModeActive);
+            settings.Enabled = false;
+            service.UpdateSettings(settings);
+            Assert.Equal((6500, 100), service.CurrentNightOutput);
+            Assert.False(service.IsNightModeActive);
+        }
+
+        [Fact]
+        public void LegacySchedulePointDefaultsToNormalBrightness()
+        {
+            var point = System.Text.Json.JsonSerializer.Deserialize<NightModeSchedulePoint>(
+                """{"TargetKelvin":2700,"FadeMinutes":30}""");
+
+            Assert.Equal(100, point!.TargetBrightnessPercent);
         }
 
         [Fact]

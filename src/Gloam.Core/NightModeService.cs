@@ -13,7 +13,7 @@ namespace Gloam.Core
         public const int MinKelvin = 1900;
         public const int MaxKelvin = 6500;
         public const int DefaultNightKelvin = 2700;
-        public const int MaxFadeMinutes = 120;
+        public const int MaxFadeMinutes = 12 * 60;
         public const double MaxSunOffsetMinutes = 120.0;
 
         /// <summary>
@@ -245,12 +245,18 @@ namespace Gloam.Core
             get { lock (_stateLock) { return _currentNightKelvin; } }
         }
 
+        internal (int Kelvin, int BrightnessPercent) CurrentNightOutput
+        {
+            get { lock (_stateLock) { return (_currentNightKelvin, _currentBrightnessPercent); } }
+        }
+
         public bool IsNightModeActive
         {
-            get { lock (_stateLock) { return _currentNightKelvin < 6450; } }
+            get { lock (_stateLock) { return _currentNightKelvin < 6450 || _currentBrightnessPercent < 100; } }
         }
 
         private int _currentNightKelvin = 6500;
+        private int _currentBrightnessPercent = 100;
 
         public NightModeService(NightModeSettings settings)
         {
@@ -460,30 +466,25 @@ namespace Gloam.Core
                 _inFadeWindow = false;
                 _msToNextTrigger = double.MaxValue;
                 int manualKelvin = _settings.GetManualOverrideKelvin();
-                if (manualKelvin != _currentNightKelvin)
-                {
-                    _currentNightKelvin = manualKelvin;
-                    return 1.0;
-                }
-                return null;
+                return SetCurrentOutputLocked(manualKelvin, 100);
             }
 
             _settings.EnsureSchedule(_settings.Latitude, _settings.Longitude);
 
-            int targetKelvin = CalculateCurrentKelvinLocked();
+            var output = CalculateCurrentOutputLocked();
+            return SetCurrentOutputLocked(output.Kelvin, output.BrightnessPercent);
+        }
 
-            // Kelvin is integral, so equality is the only useful dedupe here. A larger
-            // threshold turns a gradual fade into periodic visible steps.
-            if (targetKelvin != _currentNightKelvin)
-            {
-                _currentNightKelvin = targetKelvin;
-                return 1.0;
-            }
-            return null;
+        private double? SetCurrentOutputLocked(int kelvin, int brightnessPercent)
+        {
+            if (kelvin == _currentNightKelvin && brightnessPercent == _currentBrightnessPercent) return null;
+            _currentNightKelvin = kelvin;
+            _currentBrightnessPercent = brightnessPercent;
+            return 1.0;
         }
 
         /// <summary>Caller must hold <see cref="_stateLock"/>.</summary>
-        private int CalculateCurrentKelvinLocked()
+        private (int Kelvin, int BrightnessPercent) CalculateCurrentOutputLocked()
         {
             var now = DateTime.Now;
             var timeOfDay = now.TimeOfDay;
@@ -497,7 +498,7 @@ namespace Gloam.Core
             // instance and calendar day — sun-trigger resolution is ephemeris math we must
             // not redo per point per tick).
             var points = _settings.Schedule;
-            if (points == null || points.Count == 0) return 6500;
+            if (points == null || points.Count == 0) return (6500, 100);
 
             var resolvedPoints = GetResolvedScheduleLocked(now.Date, points);
 
@@ -554,6 +555,8 @@ namespace Gloam.Core
             var targetPoint = currentContext.Point;
             var startKelvin = previousContext.Point.TargetKelvin;
             var endKelvin = targetPoint.TargetKelvin;
+            int startBrightness = previousContext.Point.TargetBrightnessPercent;
+            int endBrightness = targetPoint.TargetBrightnessPercent;
 
             // Tell the timer when the next scheduled trigger fires so the idle tick can
             // sleep right up to it instead of polling.
@@ -566,7 +569,7 @@ namespace Gloam.Core
             var timeSinceTrigger = timeOfDay - currentContext.Time;
             if (timeSinceTrigger < TimeSpan.Zero) timeSinceTrigger += TimeSpan.FromHours(24);
 
-            double fadeMinutes = targetPoint.FadeMinutes;
+            double fadeMinutes = GetEffectiveFadeMinutes(targetPoint.FadeMinutes, currentContext.Time, nextTrigger);
             if (timeSinceTrigger.TotalMinutes < fadeMinutes && fadeMinutes > 0)
             {
                 _inFadeWindow = true;
@@ -596,12 +599,20 @@ namespace Gloam.Core
                         $"ceiling {maxStepMired:F3}); the schedule wins and steps may be briefly perceptible.");
                 }
 
-                return interpolatedKelvin;
+                int brightness = (int)Math.Round(startBrightness + (endBrightness - startBrightness) * progress);
+                return (interpolatedKelvin, brightness);
             }
 
             // Otherwise we have arrived
             _supraJndLoggedThisFade = false;
-            return endKelvin;
+            return (endKelvin, endBrightness);
+        }
+
+        public static double GetEffectiveFadeMinutes(int fadeMinutes, TimeSpan trigger, TimeSpan nextTrigger)
+        {
+            double gap = (nextTrigger - trigger).TotalMinutes;
+            if (gap <= 0) gap += 24 * 60;
+            return Math.Min(NightModeSettings.ClampFadeMinutes(fadeMinutes), gap);
         }
 
         /// <summary>Caller must hold <see cref="_stateLock"/>.</summary>
@@ -674,12 +685,7 @@ namespace Gloam.Core
         private double? ForceDayModeLocked()
         {
             _inFadeWindow = false;
-            if (_currentNightKelvin != 6500)
-            {
-                _currentNightKelvin = 6500;
-                return 0; // 0 = day
-            }
-            return null;
+            return SetCurrentOutputLocked(6500, 100).HasValue ? 0.0 : null;
         }
 
         /// <summary>
@@ -711,14 +717,7 @@ namespace Gloam.Core
             {
                 foreach (var p in source.Schedule)
                 {
-                    clone.Schedule.Add(new NightModeSchedulePoint
-                    {
-                        TriggerType = p.TriggerType,
-                        Time = NightModeSettings.NormalizeTimeOfDay(p.Time),
-                        OffsetMinutes = NightModeSettings.ClampOffsetMinutes(p.OffsetMinutes),
-                        TargetKelvin = NightModeSettings.ClampKelvin(p.TargetKelvin),
-                        FadeMinutes = NightModeSettings.ClampFadeMinutes(p.FadeMinutes)
-                    });
+                    clone.Schedule.Add(p.CloneNormalized());
                 }
             }
 

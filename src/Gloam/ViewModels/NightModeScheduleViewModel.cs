@@ -402,6 +402,12 @@ namespace Gloam.ViewModels
             set { Model.FadeMinutes = NightModeSettings.ClampFadeMinutes(value); OnPropertyChanged(); Notify(); }
         }
 
+        public int TargetBrightnessPercent
+        {
+            get => Model.TargetBrightnessPercent;
+            set { Model.TargetBrightnessPercent = Math.Clamp(value, 10, 100); OnPropertyChanged(); Notify(); }
+        }
+
         /// <summary>
         /// Raises change notifications after the model was mutated directly
         /// (the timeline drag writes Model.Time and TargetKelvin each move).

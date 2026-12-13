@@ -283,7 +283,8 @@ namespace Gloam
 
                 int trg = curr.Point.TargetKelvin;
                 int str = prev.Point.TargetKelvin;
-                double fade = curr.Point.FadeMinutes;
+                var nextTime = resolved[(idx + 1) % resolved.Count].Time;
+                double fade = NightModeService.GetEffectiveFadeMinutes(curr.Point.FadeMinutes, curr.Time, nextTime);
 
                 if (elapsed < fade && fade > 0)
                 {
