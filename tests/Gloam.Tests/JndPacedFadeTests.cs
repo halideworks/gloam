@@ -69,7 +69,7 @@ namespace Gloam.Tests
         [InlineData(true)]
         public void SimulatedFade_6500To2700_Every250msWrite_StaysUnderHalfJnd(bool preserveLuminance)
         {
-            // 30-minute fade, mired-linear trajectory (the service's stateless interpolation),
+            // 30-minute fade, S-curve trajectory (the service's stateless interpolation),
             // sampled at the 250 ms hardware-write floor. Every consecutive pair of realized
             // whites must sit within the 0.5 ΔE ITP ceiling.
             const int startKelvin = 6500, endKelvin = 2700;
@@ -80,7 +80,7 @@ namespace Gloam.Tests
             var kelvins = new List<int>(steps + 1);
             for (int i = 0; i <= steps; i++)
             {
-                kelvins.Add(NightModeService.InterpolateKelvinInMired(
+                kelvins.Add(NightModeService.InterpolateFadeKelvin(
                     startKelvin, endKelvin, i / (double)steps));
             }
 
@@ -124,13 +124,11 @@ namespace Gloam.Tests
         [Fact]
         public void FadeTrajectory_IsUnchangedByPacing()
         {
-            // Pacing shapes the sampling cadence only; the mired-linear trajectory is
+            // Pacing shapes the sampling cadence only; the S-curve trajectory is
             // recomputed from wall clock, so position at any progress is pacing-independent.
-            Assert.Equal(6500, NightModeService.InterpolateKelvinInMired(6500, 2700, 0.0));
-            Assert.Equal(2700, NightModeService.InterpolateKelvinInMired(6500, 2700, 1.0));
-            int mid = NightModeService.InterpolateKelvinInMired(6500, 2700, 0.5);
-            double midMired = (1e6 / 6500 + 1e6 / 2700) / 2.0;
-            Assert.Equal(1e6 / midMired, mid, 0);
+            Assert.Equal(6500, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.0));
+            Assert.Equal(2700, NightModeService.InterpolateFadeKelvin(6500, 2700, 1.0));
+            Assert.Equal(4600, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.5));
         }
 
         [Fact]

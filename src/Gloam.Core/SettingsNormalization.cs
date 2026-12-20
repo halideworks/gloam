@@ -128,7 +128,7 @@ namespace Gloam.Core
                 if (night.Longitude.HasValue)
                     night.Longitude = ClampFinite(night.Longitude.Value, -180.0, 180.0, 0.0);
                 night.TemperatureKelvin = Math.Clamp(night.TemperatureKelvin, 1900, 6500);
-                night.FadeMinutes = Math.Clamp(night.FadeMinutes, 0, 120);
+                night.FadeMinutes = NightModeSettings.ClampFadeMinutes(night.FadeMinutes);
                 if (night.Algorithm == NightModeAlgorithm.BlueReduction ||
                     !Enum.IsDefined(typeof(NightModeAlgorithm), night.Algorithm))
                     night.Algorithm = NightModeAlgorithm.Perceptual;
@@ -141,7 +141,7 @@ namespace Gloam.Core
                     {
                         if (point == null) continue;
                         point.TargetKelvin = Math.Clamp(point.TargetKelvin, 1900, 6500);
-                        point.FadeMinutes = Math.Clamp(point.FadeMinutes, 0, 120);
+                        point.FadeMinutes = NightModeSettings.ClampFadeMinutes(point.FadeMinutes);
                         point.OffsetMinutes = ClampFinite(point.OffsetMinutes, -120.0, 120.0, 0.0);
                     }
                 }

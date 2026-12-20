@@ -388,7 +388,7 @@ namespace Gloam.Core
         private const double MaxFadeTickMs = 500;
         private const double IdleTickMs = 60000;
 
-        // Fades interpolate in mired (reciprocal Kelvin), so tick density must be based on
+        // Perceptual step size tracks mired (reciprocal Kelvin), so tick density is based on
         // mired distance too: 6500→6000K spans ~13 mired while 2400→1900K spans ~110 — the
         // same Kelvin distance, wildly different perceptual distances. 0.05 mired ≈ 1 K near
         // 4500K, matching the old "≤1 K per update" smoothness target mid-transition.
@@ -575,7 +575,8 @@ namespace Gloam.Core
                 _inFadeWindow = true;
                 double progress = timeSinceTrigger.TotalMinutes / fadeMinutes;
                 progress = Math.Clamp(progress, 0.0, 1.0);
-                int interpolatedKelvin = InterpolateKelvinInMired(startKelvin, endKelvin, progress);
+                int interpolatedKelvin = InterpolateFadeKelvin(startKelvin, endKelvin, progress);
+                double rateFactor = FadeMiredRateFactor(startKelvin, endKelvin, progress);
 
                 // JND pacing: the step ceiling is evaluated at the CURRENT operating point,
                 // so it adapts along the fade (cost: one CAT16/locus evaluation × a few
@@ -583,13 +584,15 @@ namespace Gloam.Core
                 double maxStepMired = JndPacedFade.ComputeMaxStepMired(
                     interpolatedKelvin, _settings.Algorithm, _settings.PerceptualStrength,
                     _settings.UseUltraWarmMode, _settings.PreserveLuminance);
-                _fadeTickMs = CalculateFadeTickMilliseconds(startKelvin, endKelvin, fadeMinutes, maxStepMired);
+                _fadeTickMs = Math.Clamp(
+                    CalculateFadeTickMilliseconds(startKelvin, endKelvin, fadeMinutes, maxStepMired) / rateFactor,
+                    MinFadeTickMs, MaxFadeTickMs);
 
                 // Duration wins over imperceptibility: when the fade rate at the ~4
                 // writes/sec hardware floor must exceed the JND ceiling, say so once per
                 // fade window instead of silently stretching the user's schedule.
                 double distanceMired = Math.Abs(1e6 / endKelvin - 1e6 / startKelvin);
-                double ratePerMs = distanceMired / (fadeMinutes * 60_000.0);
+                double ratePerMs = distanceMired / (fadeMinutes * 60_000.0) * rateFactor;
                 if (!_supraJndLoggedThisFade && ratePerMs * HardwareWriteFloorMs > maxStepMired)
                 {
                     _supraJndLoggedThisFade = true;
@@ -599,7 +602,8 @@ namespace Gloam.Core
                         $"ceiling {maxStepMired:F3}); the schedule wins and steps may be briefly perceptible.");
                 }
 
-                int brightness = (int)Math.Round(startBrightness + (endBrightness - startBrightness) * progress);
+                int brightness = (int)Math.Round(
+                    startBrightness + (endBrightness - startBrightness) * EaseFadeProgress(progress));
                 return (interpolatedKelvin, brightness);
             }
 
@@ -641,21 +645,39 @@ namespace Gloam.Core
         }
 
         /// <summary>
-        /// Interpolates a fade in MIRED space (reciprocal Kelvin). CCT is a reciprocal
-        /// quantity — equal Kelvin steps are perceptually much larger at the warm end — so a
-        /// linear-Kelvin lerp front-loads the perceived change into the cool half of the
-        /// transition. Constant mired rate is the perceptually uniform fade.
+        /// Interpolates a fade along a smoothstep S-curve in Kelvin. A mired-linear fade
+        /// (the previous shape) dropped most of the Kelvin range in the first third and then
+        /// crawled; users asked for a near-straight line on the Kelvin graph with eased ends.
         /// </summary>
-        public static int InterpolateKelvinInMired(int startKelvin, int endKelvin, double progress)
+        public static int InterpolateFadeKelvin(int startKelvin, int endKelvin, double progress)
+            => (int)Math.Round(FadeKelvin(startKelvin, endKelvin, progress));
+
+        private static double FadeKelvin(int startKelvin, int endKelvin, double progress)
+        {
+            double eased = EaseFadeProgress(progress);
+            return startKelvin + (endKelvin - startKelvin) * eased;
+        }
+
+        /// <summary>Smoothstep easing shared by the colour and brightness fades.</summary>
+        public static double EaseFadeProgress(double progress)
         {
             progress = double.IsFinite(progress) ? Math.Clamp(progress, 0.0, 1.0) : 1.0;
-            if (startKelvin <= 0 || endKelvin <= 0) return endKelvin;
+            return progress * progress * (3.0 - 2.0 * progress);
+        }
 
-            double startMired = 1e6 / startKelvin;
-            double endMired = 1e6 / endKelvin;
-            double mired = startMired + (endMired - startMired) * progress;
-
-            return mired > 0.0 ? (int)Math.Round(1e6 / mired) : endKelvin;
+        /// <summary>
+        /// Local mired speed of the fade divided by its average speed. Tick pacing and the
+        /// JND check assume a constant mired rate, so they scale by this factor.
+        /// </summary>
+        internal static double FadeMiredRateFactor(int startKelvin, int endKelvin, double progress)
+        {
+            if (startKelvin <= 0 || endKelvin <= 0 || startKelvin == endKelvin) return 1.0;
+            const double h = 1e-4;
+            double p0 = Math.Clamp(progress, 0.0, 1.0 - h);
+            double local = Math.Abs(1e6 / FadeKelvin(startKelvin, endKelvin, p0 + h)
+                                    - 1e6 / FadeKelvin(startKelvin, endKelvin, p0)) / h;
+            double average = Math.Abs(1e6 / endKelvin - 1e6 / startKelvin);
+            return local / average;
         }
 
         internal static double CalculateFadeTickMilliseconds(int startKelvin, int endKelvin, double fadeMinutes)
@@ -667,7 +689,7 @@ namespace Gloam.Core
             if (startKelvin <= 0 || endKelvin <= 0 || fadeMinutes <= 0) return MaxFadeTickMs;
             if (!double.IsFinite(maxStepMired) || maxStepMired <= 0) maxStepMired = MaxMiredStepPerTick;
 
-            // The fade advances at a constant mired rate (see InterpolateKelvinInMired), so
+            // Average mired rate over the fade; the caller scales by FadeMiredRateFactor, so
             // the tick interval that yields a fixed perceptual step per update is derived
             // from the mired distance, not the Kelvin distance. The step ceiling comes from
             // JND pacing (JndPacedFade) with the historical 0.05 mired as fallback contract.

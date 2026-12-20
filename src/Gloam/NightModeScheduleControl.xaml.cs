@@ -289,7 +289,7 @@ namespace Gloam
                 if (elapsed < fade && fade > 0)
                 {
                     double p = elapsed / fade;
-                    return NightModeService.InterpolateKelvinInMired(str, trg, p);
+                    return NightModeService.InterpolateFadeKelvin(str, trg, p);
                 }
                 return trg;
             };
