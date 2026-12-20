@@ -3,7 +3,7 @@
 Fix washed-out SDR content in Windows HDR mode. Per-monitor gamma correction, a perceptual night mode, and verified colorimeter calibration.
 
 [![Build](https://github.com/halideworks/gloam/actions/workflows/build.yml/badge.svg)](https://github.com/halideworks/gloam/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/halideworks/gloam?sort=semver)](https://github.com/halideworks/gloam/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Torashin/gloam?sort=semver)](https://github.com/Torashin/gloam/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.txt)
 
 > **This is a fork.** It is [Torashin/gloam](https://github.com/Torashin/gloam), based on [halideworks/gloam](https://github.com/halideworks/gloam) by David Torcivia, itself descended from Dylan Raga's work (see [Credits](#credits)). What this fork adds is listed under [Changes in this fork](#changes-in-this-fork).
@@ -16,7 +16,7 @@ Turn HDR on in Windows and SDR content goes flat and milky, because Windows pres
 
 ## Quick start
 
-1. Download [`GloamApp-win-Setup.exe`](https://github.com/halideworks/gloam/releases/latest/download/GloamApp-win-Setup.exe) and run it. Per-user install, no administrator prompt.
+1. Download [`GloamApp-win-Setup.exe`](https://github.com/Torashin/gloam/releases/latest/download/GloamApp-win-Setup.exe) and run it. Per-user install, no administrator prompt.
 2. Right-click the Gloam icon in the system tray.
 3. Pick **Gamma 2.2** for the monitor you want to fix.
 
@@ -26,7 +26,7 @@ That is the whole fix. Everything below is optional.
 
 - Fixes the Windows SDR-in-HDR gamma mismatch with per-monitor Gamma 2.2, Gamma 2.4, or Windows Default modes.
 - Restores corrections automatically on startup, display changes, resume, and driver or game ramp resets.
-- Provides a perceptual night mode built on CAT16 chromatic adaptation, with fixed-time or sun-position schedules, a manual override, perceptually uniform mired-space fades, and an Ultra Night profile for maximum blue suppression.
+- Provides a perceptual night mode built on CAT16 chromatic adaptation, with fixed-time or sun-position schedules, a manual override, fades of up to 12 hours with separate colour-temperature and brightness targets, and an Ultra Night profile for maximum blue suppression.
 - Adds per-game Game Lab profiles with calibrated shadow visibility, Reference, Competitive Clarity, Cinematic HDR, and spectral Night Ops intents, multi-display window targeting, and a Gameplay Lock that holds schedule-derived output steady during play.
 - Offers an opt-in "Apply while the app is running, even without focus" setting under each profile's Advanced controls. Choose "One specific display" for apps such as MPV on a second monitor. Focused profiles take priority; otherwise the first matching running profile is used. Background app starts and exits are detected within about three seconds.
 - Checks the Windows-visible game signal chain at launch, including SDR/HDR expectation, DXGI color space, output bit depth, HDR headroom, and measured-calibration status. The dashboard keeps a live receipt of the active intent and every finding.
@@ -42,7 +42,7 @@ These links always resolve to the current release:
 
 Recommended:
 
-- [`GloamApp-win-Setup.exe`](https://github.com/halideworks/gloam/releases/latest/download/GloamApp-win-Setup.exe)
+- [`GloamApp-win-Setup.exe`](https://github.com/Torashin/gloam/releases/latest/download/GloamApp-win-Setup.exe)
 - Per-user install, no administrator prompt.
 - Self-contained.
 - Bundles ArgyllCMS.
@@ -50,13 +50,13 @@ Recommended:
 
 Portable:
 
-- [`GloamApp-win-Portable.zip`](https://github.com/halideworks/gloam/releases/latest/download/GloamApp-win-Portable.zip)
+- [`GloamApp-win-Portable.zip`](https://github.com/Torashin/gloam/releases/latest/download/GloamApp-win-Portable.zip)
 - Extract and run `Gloam.exe`.
 - Does not auto-update. Replace it with a newer zip to upgrade.
 
-Release notes, checksums and older versions: https://github.com/halideworks/gloam/releases
+Release notes, checksums and older versions: https://github.com/Torashin/gloam/releases
 
-If SmartScreen says "Windows protected your PC", click **More info** and confirm the verified publisher. New signed apps can still show reputation warnings until enough users have installed them.
+If SmartScreen says "Windows protected your PC", click **More info** and **Run anyway**. This fork's installer is unsigned, so Windows shows the warning for every new release.
 
 ## Use
 
@@ -88,7 +88,7 @@ Hotkeys:
 
 ![Gloam's night mode schedule editor](docs/media/night-mode.png)
 
-Night mode warms the display on a schedule you set by fixed times or by sun position for your location. The shift is computed as a chromatic adaptation rather than a blue-channel cut, so neutrals stay neutral instead of going muddy, and transitions are paced in mired space so the change is perceptually even rather than fast at one end and slow at the other.
+Night mode warms the display on a schedule you set by fixed times or by sun position for your location. The shift is computed as a chromatic adaptation rather than a blue-channel cut, so neutrals stay neutral instead of going muddy, and each schedule row fades colour temperature and brightness together, over up to 12 hours. Fades follow a gentle S-curve in Kelvin: slow start, steady middle, soft landing. To reach your dimmest setting shortly before bed, start the evening row early with a long fade. Set the morning row to 6500 K and 100% brightness to fade back to daytime. Gloam writes each step in changes too small to see.
 
 Ultra Night pushes further for maximum blue suppression, and can use a spectral sample of your own panel when you supply one.
 
@@ -208,6 +208,10 @@ The base is upstream `halideworks/gloam` at commit `264b7e6` ("Apply SDR calibra
 - **Small-patch HDR runs.** A patch-size step at the start of an HDR run, so OLED brightness limiting does not dim the readings. The whole run uses that patch on a black surround, and the brightness steps continue to 4000 nits requested so the panel's real clip is found.
 - **HDR LUT inversion in PQ signal.** Interpolating the inverse in linear nits crushed shadows (a 0.5-nit request landed at 0.055 nits). Two golden baselines were regenerated; only `HdrLutSamples` changed.
 - **Patch centring.** The alignment target and measuring patch are centred on the whole screen and no longer move when measuring starts.
+- **Scheduled night brightness and longer fades.** Each night schedule row has a brightness target as well as a temperature, and fades run up to 12 hours (the upstream limit is 120 minutes). Fade lengths over 120 minutes now survive a restart.
+- **S-curve fades.** Colour and brightness fades follow a smoothstep curve in Kelvin instead of a straight line in mired, which dropped fast at the start and crawled at the end.
+- **Open file location.** Calibration Profiles has a button that opens Explorer with the selected profile file highlighted.
+- **Fork releases.** Updates come from this fork's releases. Builds are unsigned.
 - **ArgyllCMS from winget.** Gloam finds installs under the winget package folders (`GraemeGill.ArgyllCMS_*`).
 
 Known limits: the display-match tool and the command-line tools stay on CIE 1931, and a full-gamut HDR correction can push wide-gamut colours past the panel's primaries. Use white-point-only correction if gradients band.
