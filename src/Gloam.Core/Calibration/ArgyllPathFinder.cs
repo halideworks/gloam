@@ -38,6 +38,13 @@ namespace Gloam.Core.Calibration
                     return path;
             }
 
+            // PRIORITY 3b: ArgyllCMS installed with winget (per-user, then machine-wide).
+            foreach (var path in SearchWingetArgyll())
+            {
+                if (IsValidArgyllBinPath(path))
+                    return path;
+            }
+
             // PRIORITY 4: Search DisplayCAL bundled ArgyllCMS (last resort - may be old).
             // Deliberately do not search PATH: calibration executes spotread.exe, so discovery
             // is restricted to app-managed and known install locations to avoid binary planting.
@@ -264,6 +271,36 @@ namespace Gloam.Core.Calibration
             }
         }
 
+        private static IEnumerable<string> SearchWingetArgyll() =>
+            WingetPackageRoots().SelectMany(SearchWingetArgyll);
+
+        private static IEnumerable<string> WingetPackageRoots()
+        {
+            yield return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WinGet", "Packages");
+            yield return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WinGet", "Packages");
+        }
+
+        /// <summary>
+        /// Argyll bin folders under a winget Packages folder. winget unpacks the ArgyllCMS
+        /// zip into GraemeGill.ArgyllCMS_&lt;source id&gt;\Argyll_V&lt;version&gt;; only that
+        /// package id is searched, as Gloam does not search PATH (where winget also links it).
+        /// </summary>
+        internal static IEnumerable<string> SearchWingetArgyll(string packagesRoot)
+        {
+            string[] packageDirs;
+            try
+            {
+                packageDirs = Directory.GetDirectories(packagesRoot, "GraemeGill.ArgyllCMS_*");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Array.Empty<string>();
+            }
+            return packageDirs.SelectMany(SearchVersionedArgyllDirectory);
+        }
+
         /// <summary>
         /// Searches a directory for Argyll_* versioned subdirectories.
         /// </summary>
@@ -307,6 +344,9 @@ namespace Gloam.Core.Calibration
                 allPaths.Add(path);
 
             foreach (var path in SearchLocalAppDataVersioned())
+                allPaths.Add(path);
+
+            foreach (var path in SearchWingetArgyll())
                 allPaths.Add(path);
 
             foreach (var path in allPaths)

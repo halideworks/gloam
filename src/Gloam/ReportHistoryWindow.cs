@@ -152,7 +152,7 @@ namespace Gloam
                     when.ToString("yyyy-MM-dd HH:mm"),
                     GradeLabel(profile.QualityGrade),
                     avg is { } a ? $"{a:F2}" : "-",
-                    profile.Target.Name,
+                    profile.Target.LabelWithObserver(),
                     profile,
                     path,
                     when);

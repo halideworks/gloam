@@ -96,14 +96,52 @@ namespace Gloam.Core.Calibration
         /// </summary>
         public bool WhitePointOnly { get; init; }
 
+        /// <summary>
+        /// Observer the target's chromaticities are expressed in, and that the meter reports
+        /// in. The default (CIE 1931) is also what older saved targets read back as.
+        /// </summary>
+        public CieObserver Observer { get; init; }
+
+        /// <summary>HDR brightness mapping; null tracks PQ exactly (see <see cref="HdrToneMap"/>).</summary>
+        public HdrToneMap? ToneMap { get; init; }
+
+        /// <summary>
+        /// This target as seen by <paramref name="observer"/>: a D65 white becomes D65 computed
+        /// in that observer. Primaries keep their xy numbers, now read in that observer, since
+        /// no standard defines them for any observer but CIE 1931.
+        /// </summary>
+        public CalibrationTarget ForObserver(CieObserver observer) =>
+            observer == Observer ? this
+            : WithWhitePoint(WhitePoint.Equals(Observer.D65()) ? observer.D65() : WhitePoint, observer);
+
+        /// <summary>
+        /// The CIE 1931 colorimetry to advertise in a profile's ICC tags. Apps read those tags
+        /// as CIE 1931, so an observer-adjusted D65 white is reported as the standard D65;
+        /// otherwise they would correct the white a second time.
+        /// </summary>
+        public CalibrationTarget ForIccCharacterization() => ForObserver(CieObserver.Cie1931_2);
+
         /// <summary>Clone of this target with a different white point (visual white trim).</summary>
-        public CalibrationTarget WithWhitePoint(Chromaticity white) => new()
+        public CalibrationTarget WithWhitePoint(Chromaticity white, CieObserver? observer = null) =>
+            Copy(RedPrimary, GreenPrimary, BluePrimary, white, observer ?? Observer, ToneMap);
+
+        /// <summary>Clone of this target with different primaries; white and observer are kept.</summary>
+        public CalibrationTarget WithPrimaries(Chromaticity red, Chromaticity green, Chromaticity blue) =>
+            Copy(red, green, blue, WhitePoint, Observer, ToneMap);
+
+        /// <summary>Clone of this target with a different HDR brightness mapping.</summary>
+        public CalibrationTarget WithToneMap(HdrToneMap? toneMap) =>
+            Copy(RedPrimary, GreenPrimary, BluePrimary, WhitePoint, Observer, toneMap);
+
+        private CalibrationTarget Copy(
+            Chromaticity red, Chromaticity green, Chromaticity blue, Chromaticity white, CieObserver observer,
+            HdrToneMap? toneMap) => new()
         {
             Name = Name,
             Description = Description,
-            RedPrimary = RedPrimary,
-            GreenPrimary = GreenPrimary,
-            BluePrimary = BluePrimary,
+            RedPrimary = red,
+            GreenPrimary = green,
+            BluePrimary = blue,
             WhitePoint = white,
             Gamma = Gamma,
             TransferFunction = TransferFunction,
@@ -111,6 +149,8 @@ namespace Gloam.Core.Calibration
             BlackLevel = BlackLevel,
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = WhitePointOnly,
+            Observer = observer,
+            ToneMap = toneMap,
         };
 
         /// <summary>Clone of this target with <see cref="WhitePointOnly"/> set.</summary>
@@ -128,6 +168,8 @@ namespace Gloam.Core.Calibration
             BlackLevel = BlackLevel,
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = true,
+            Observer = Observer,
+            ToneMap = ToneMap,
         };
 
         /// <summary>
@@ -151,6 +193,8 @@ namespace Gloam.Core.Calibration
             BlackLevel = double.IsFinite(blackLevel) && blackLevel > 0.0 ? blackLevel : 0.0,
             ReferenceWhite = ReferenceWhite,
             WhitePointOnly = WhitePointOnly,
+            Observer = Observer,
+            ToneMap = ToneMap,
         };
 
         /// <summary>

@@ -46,14 +46,14 @@ namespace Gloam.Core.Calibration
         public static GamutMatrixPlan BuildGamutMatrixPlan(
             DisplayCharacterization characterization,
             CalibrationTarget target,
-            double[,]? xyzCorrectionOverride = null)
+            double[,]? xyzCorrectionOverride = null, EdidColorInfo? nativeGamut = null)
         {
             ArgumentNullException.ThrowIfNull(characterization);
             ArgumentNullException.ThrowIfNull(target);
 
             // White-point-only mode substitutes the measured panel primaries, so the matrix
             // carries white correction without remapping the native gamut.
-            var matrixTarget = target;
+            var matrixTarget = NativeGamutFit.Fit(characterization, target, nativeGamut);
             if (target.WhitePointOnly)
             {
                 matrixTarget = new CalibrationTarget
@@ -67,7 +67,7 @@ namespace Gloam.Core.Calibration
                     Gamma = target.Gamma,
                     PeakLuminance = target.PeakLuminance,
                     BlackLevel = target.BlackLevel,
-                    ReferenceWhite = target.ReferenceWhite,
+                    ReferenceWhite = target.ReferenceWhite, Observer = target.Observer,
                 };
             }
 
@@ -85,7 +85,7 @@ namespace Gloam.Core.Calibration
             }
 
             var (minPrimaryDrive, maxPrimaryDrive) = GamutReachability.PrimaryDriveExtent(matrix);
-            if (!GamutReachability.IsReachable(maxPrimaryDrive, minPrimaryDrive))
+            if (!GamutReachability.IsReachable(maxPrimaryDrive, NativeGamutFit.MinDrive(matrix, matrixTarget, nativeGamut, minPrimaryDrive)))
             {
                 throw new InvalidOperationException(
                     $"The chosen target ('{target.Name}') needs primaries about {maxPrimaryDrive:P0} of this " +
@@ -250,7 +250,7 @@ namespace Gloam.Core.Calibration
             GamutMatrixPlan matrixPlan;
             try
             {
-                matrixPlan = BuildGamutMatrixPlan(characterization, target, xyzCorrectionOverride);
+                matrixPlan = BuildGamutMatrixPlan(characterization, target, xyzCorrectionOverride, monitor.EdidColor);
             }
             catch (Exception ex) { return new InstallResult(false, "", $"Gamut matrix failed: {ex.Message}"); }
             double[,] matrix = matrixPlan.AbsoluteMatrix;
@@ -306,7 +306,7 @@ namespace Gloam.Core.Calibration
                         Log.Info("CalibrationProfileInstaller: HDR LUT override composed scale " +
                                  $"{hdrLutsOverride.MatrixNeutralScale:F6} but this install needs {uniformScale:F6} — " +
                                  "the matrix changed since the override was built; rebuilding from measurements.");
-                    try { hdrLuts = HdrMhc2LutBuilder.Build(measurements!, monitor.SdrWhiteLevel, uniformScale); }
+                    try { hdrLuts = HdrMhc2LutBuilder.Build(measurements!, monitor.SdrWhiteLevel, uniformScale, target.ToneMap, monitor.HdrPeakNits); }
                     catch (Exception ex) { return new InstallResult(false, "", $"HDR LUT generation failed: {ex.Message}"); }
                 }
                 installedHdrLuts = hdrLuts;
@@ -325,9 +325,9 @@ namespace Gloam.Core.Calibration
                     double.IsFinite(hdrLuts.MeasuredPeakNits) &&
                     hdrLuts.MeasuredPeakNits > hdrLuts.MeasuredBlackNits;
                 headerMinNits = measuredRangeValid ? hdrLuts.MeasuredBlackNits : 0.0;
-                headerMaxNits = measuredRangeValid
-                    ? hdrLuts.MeasuredPeakNits
-                    : (monitor.HdrPeakNits > 50 ? monitor.HdrPeakNits : hdrLuts.MeasuredPeakNits);
+                headerMaxNits = target.ToneMap?.ContentPeakNits(hdrLuts.ToneMapCeiling(monitor.HdrPeakNits))
+                    ?? (measuredRangeValid ? hdrLuts.MeasuredPeakNits
+                    : (monitor.HdrPeakNits > 50 ? monitor.HdrPeakNits : hdrLuts.MeasuredPeakNits));
             }
 
             // Windows applies the MHC2 matrix sandwiched between fixed sRGB↔XYZ conversions,
@@ -398,7 +398,7 @@ namespace Gloam.Core.Calibration
                 Mhc2ProfileBuilder.Build(template, srcPath, mhc2Matrix, toneR, toneG, toneB,
                     description: Path.GetFileNameWithoutExtension(profileName),
                     minLuminanceNits: headerMinNits, maxLuminanceNits: headerMaxNits,
-                    colorimetry: matrixTarget,
+                    colorimetry: matrixTarget.ForIccCharacterization(),
                     lumiPeakNits: !hdrMode && characterization.PeakLuminance > 0
                         ? characterization.PeakLuminance
                         : null);
@@ -800,7 +800,7 @@ namespace Gloam.Core.Calibration
             string monitorName = SanitizeProfileNameComponent(string.IsNullOrWhiteSpace(monitor.FriendlyName) ? "Display" : monitor.FriendlyName);
             string targetName = Sanitize(ShortTargetName(target));
             string stamp = DateTime.Now.ToString("yyyy-MM-dd HHmm");
-            return $"{monitorName} - {targetName} - {stamp}.icm";
+            return $"{monitorName} - {targetName}{ProfileNameObserver.Token(target.Observer)} - {stamp}.icm";
         }
 
         /// <summary>
@@ -837,8 +837,8 @@ namespace Gloam.Core.Calibration
             foreach (var t in targets)
             {
                 string segment = Sanitize(ShortTargetName(t));
-                if (profileName.Contains($" - {segment} - ", StringComparison.OrdinalIgnoreCase) ||
-                    profileName.Contains($" - {segment} WPonly - ", StringComparison.OrdinalIgnoreCase))
+                if (ProfileNameObserver.StripToken(profileName).Contains($" - {segment} - ", StringComparison.OrdinalIgnoreCase) ||
+                    ProfileNameObserver.StripToken(profileName).Contains($" - {segment} WPonly - ", StringComparison.OrdinalIgnoreCase))
                     return t;
             }
             return null;

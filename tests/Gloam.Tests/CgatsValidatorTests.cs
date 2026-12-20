@@ -39,7 +39,7 @@ END_DATA
 
         // A minimal valid .ccss: CCSS header + SPECTRAL_BANDS + the same data-format/data
         // skeleton (truncated spectral data for brevity).
-        private const string ValidCcss = @"CCSS
+        internal const string ValidCcss = @"CCSS
 
 DESCRIPTOR ""CCSS for CRT""
 ORIGINATOR ""Argyll ccxxmake""

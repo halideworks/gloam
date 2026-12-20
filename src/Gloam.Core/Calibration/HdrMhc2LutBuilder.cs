@@ -28,7 +28,16 @@ namespace Gloam.Core.Calibration
             double[] LutR, double[] LutG, double[] LutB,
             double MeasuredBlackNits, double MeasuredPeakNits,
             bool WireExact = false,
-            double MatrixNeutralScale = 1.0);
+            double MatrixNeutralScale = 1.0,
+            bool ReachedClip = false)
+        {
+            /// <summary>
+            /// The brightest level a tone map may aim at: the measured peak when the ladder ran
+            /// into the panel's clip, else the reported peak when the ladder stopped below it.
+            /// </summary>
+            public double ToneMapCeiling(double panelPeakNits) =>
+                ReachedClip ? MeasuredPeakNits : Math.Max(panelPeakNits, MeasuredPeakNits);
+        }
 
         /// <summary>
         /// Outcome of <see cref="Refine"/>: either a refined LUT, or null with the reason the
@@ -68,7 +77,9 @@ namespace Gloam.Core.Calibration
         public static Result Build(
             IEnumerable<MeasurementResult> measurements,
             double sdrWhiteNits,
-            double matrixNeutralScale = 1.0)
+            double matrixNeutralScale = 1.0,
+            HdrToneMap? toneMap = null,
+            double panelPeakNits = 0.0)
         {
             if (!double.IsFinite(sdrWhiteNits) || sdrWhiteNits < 40 || sdrWhiteNits > 1000)
                 throw new ArgumentOutOfRangeException(nameof(sdrWhiteNits),
@@ -115,15 +126,37 @@ namespace Gloam.Core.Calibration
                 if (points[i].Nits < points[i - 1].Nits)
                     points[i] = (points[i].P, points[i - 1].Nits);
 
+            // Only the small-patch ladder runs past 1000 nits, and it runs on past the panel's
+            // clip, ending in rungs within 2% of its peak. Stop at the lowest of them: brighter
+            // requests add only meter noise, which otherwise picks 3000 or 10,000 nits as the
+            // request for the peak. A large-patch ladder that levels off has met the brightness
+            // limiter instead, and smaller highlights still go brighter, so it keeps the hand-over.
+            int reach = points.FindIndex(pt => pt.Nits >= points[^1].Nits * 0.98);
+            double topRequest = TransferFunctions.PqEotf(points[^1].P);
+            bool reachedClip = wireExact && topRequest > 1100.0 &&
+                topRequest >= 1.2 * TransferFunctions.PqEotf(points[reach].P);
+            if (reachedClip)
+                points = points.Take(reach + 1).ToList();
+
             double blackNits = points[0].Nits;
             double peakNits = points[^1].Nits;
             if (peakNits <= blackNits * 1.5)
                 throw new InvalidOperationException(
                     $"Measured HDR grayscale has almost no range ({blackNits:F2}–{peakNits:F2} nits) - readings look invalid.");
 
+            if (toneMap != null && !wireExact)
+                throw new InvalidOperationException(
+                    "HDR brightness scaling and roll-off need the HDR wire-ladder measurements. Re-run the calibration in HDR mode.");
+
+            double ceiling = new Result([], [], [], blackNits, peakNits, ReachedClip: reachedClip).ToneMapCeiling(panelPeakNits);
             var lut = new double[LutSamples];
             double blendStartNits, blendEndNits;
-            if (wireExact)
+            if (reachedClip)
+            {
+                // The ladder measured the panel's top, so the inverse holds there; no hand-over.
+                blendStartNits = blendEndNits = double.PositiveInfinity;
+            }
+            else if (wireExact)
             {
                 // Wire positions are measured, not assumed, so the inversion is valid across
                 // the entire measured span - including the panel's tone-mapping knee, which
@@ -179,6 +212,14 @@ namespace Gloam.Core.Calibration
                 // Analytic passthrough: identity — preserves the panel's own behavior.
                 double analytic = p;
 
+                // A tone map changes only the aim; correction and the hand-over to the panel
+                // above the measured range work as for exact PQ.
+                if (toneMap != null)
+                {
+                    desired = toneMap.Map(desired, ceiling);
+                    analytic = TransferFunctions.PqInverseEotf(desired);
+                }
+
                 double v;
                 if (desired >= blendEndNits)
                 {
@@ -186,7 +227,7 @@ namespace Gloam.Core.Calibration
                 }
                 else
                 {
-                    double corrected = InverseResponse(points, Math.Max(desired, blackNits));
+                    double corrected = InverseResponse(points, Math.Clamp(desired, blackNits, peakNits));
                     if (desired <= blendStartNits)
                     {
                         v = corrected;
@@ -207,7 +248,7 @@ namespace Gloam.Core.Calibration
                 if (lut[i] < lut[i - 1]) lut[i] = lut[i - 1];
 
             return new Result(lut, (double[])lut.Clone(), (double[])lut.Clone(), blackNits, peakNits, wireExact,
-                matrixNeutralScale);
+                matrixNeutralScale, reachedClip);
         }
 
         // ---- Closed-loop refinement -------------------------------------------------------
@@ -351,7 +392,7 @@ namespace Gloam.Core.Calibration
             return new RefinementResult(
                 new Result(refined, (double[])refined.Clone(), (double[])refined.Clone(),
                     existing.MeasuredBlackNits, existing.MeasuredPeakNits,
-                    existing.WireExact, existing.MatrixNeutralScale),
+                    existing.WireExact, existing.MatrixNeutralScale, existing.ReachedClip),
                 null, avgAbsError, rungs.Count);
         }
 
@@ -412,7 +453,7 @@ namespace Gloam.Core.Calibration
             return new Result(
                 Rebase(existing.LutR), Rebase(existing.LutG), Rebase(existing.LutB),
                 existing.MeasuredBlackNits, existing.MeasuredPeakNits,
-                existing.WireExact, newMatrixNeutralScale);
+                existing.WireExact, newMatrixNeutralScale, existing.ReachedClip);
         }
 
         /// <summary>
@@ -503,6 +544,11 @@ namespace Gloam.Core.Calibration
         }
 
         /// <summary>The wire PQ signal that produced <paramref name="nits"/> on the measured panel.</summary>
+        /// <remarks>
+        /// Interpolates in PQ signal, not linear nits: PQ is strongly curved near black, so a
+        /// straight line in nits between the 0- and 2-nit ladder points aimed 0.5 nits at a
+        /// signal the panel shows as 0.055 nits.
+        /// </remarks>
         private static double InverseResponse(List<(double P, double Nits)> points, double nits)
         {
             if (nits <= points[0].Nits) return points[0].P;
@@ -510,8 +556,9 @@ namespace Gloam.Core.Calibration
             {
                 if (nits <= points[i].Nits)
                 {
-                    double span = points[i].Nits - points[i - 1].Nits;
-                    double t = span <= 1e-9 ? 0 : (nits - points[i - 1].Nits) / span;
+                    double q0 = TransferFunctions.PqInverseEotf(points[i - 1].Nits);
+                    double span = TransferFunctions.PqInverseEotf(points[i].Nits) - q0;
+                    double t = span <= 1e-12 ? 0 : (TransferFunctions.PqInverseEotf(nits) - q0) / span;
                     return points[i - 1].P + (points[i].P - points[i - 1].P) * t;
                 }
             }

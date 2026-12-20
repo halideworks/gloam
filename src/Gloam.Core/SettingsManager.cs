@@ -59,7 +59,7 @@ namespace Gloam.Core
     /// <summary>
     /// Per-monitor profile data stored in settings.
     /// </summary>
-    public class MonitorProfileData
+    public partial class MonitorProfileData
     {
         public GammaMode GammaMode { get; set; } = GammaMode.Gamma22;
         public double Brightness { get; set; } = 100.0;
@@ -206,7 +206,7 @@ namespace Gloam.Core
             CalibDisplayType = CalibDisplayType,
             CalibWhitePointOnly = CalibWhitePointOnly,
             CalibTargetName = CalibTargetName,
-            CalibPreset = CalibPreset
+            CalibPreset = CalibPreset, CalibObserver = CalibObserver, CalibHdrScale = CalibHdrScale, CalibHdrSourcePeak = CalibHdrSourcePeak
         };
     }
     
@@ -294,14 +294,7 @@ namespace Gloam.Core
             foreach (var point in schedule)
             {
                 if (point == null) continue;
-                cloned.Add(new NightModeSchedulePoint
-                {
-                    TriggerType = point.TriggerType,
-                    Time = NightModeSettings.NormalizeTimeOfDay(point.Time),
-                    OffsetMinutes = NightModeSettings.ClampOffsetMinutes(point.OffsetMinutes),
-                    TargetKelvin = NightModeSettings.ClampKelvin(point.TargetKelvin),
-                    FadeMinutes = NightModeSettings.ClampFadeMinutes(point.FadeMinutes)
-                });
+                cloned.Add(point.CloneNormalized());
             }
 
             return cloned;
@@ -883,7 +876,7 @@ namespace Gloam.Core
             string displayType,
             bool whitePointOnly,
             string? targetName = null,
-            string? preset = null)
+            string? preset = null, CieObserver observer = CieObserver.Cie1931_2, HdrToneMap? hdrToneMap = null)
         {
             if (string.IsNullOrEmpty(monitorDevicePath)) return;
             lock (_dataLock)
@@ -897,7 +890,7 @@ namespace Gloam.Core
                 profile.CalibDisplayType = displayType;
                 profile.CalibWhitePointOnly = whitePointOnly;
                 profile.CalibTargetName = targetName;
-                profile.CalibPreset = preset;
+                profile.CalibPreset = preset; profile.CalibObserver = observer.ToString(); profile.CalibHdrScale = hdrToneMap?.Scale; profile.CalibHdrSourcePeak = hdrToneMap?.SourcePeakNits;
                 _dataVersion++;
             }
             Save();

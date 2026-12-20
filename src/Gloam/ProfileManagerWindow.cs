@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -25,6 +26,7 @@ namespace Gloam
         private readonly ListView _list;
         private readonly TextBlock _status;
         private readonly Button _activateButton;
+        private readonly Button _openFileLocationButton;
 
         // The last operation/refresh message; selection changes overlay it with a
         // multi-select hint and restore it when the selection drops back to 0 or 1.
@@ -94,16 +96,19 @@ namespace Gloam
 
             var buttons = new Grid();
             buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            for (int i = 0; i < 4; i++) buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            for (int i = 0; i < 5; i++) buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _openFileLocationButton = Make("Open file location", (_, _) => OpenSelectedProfileLocation());
             var activate = _activateButton = Make("Activate", (_, _) => ActivateSelectedProfile(), accent: true);
             var deactivate = Make("Deactivate", (_, _) => Deactivate());
             var delete = Make("Delete…", (_, _) => Delete());
             var close = Make("Close", (_, _) => Close());
-            Grid.SetColumn(activate, 1);
-            Grid.SetColumn(deactivate, 2);
-            Grid.SetColumn(delete, 3);
-            Grid.SetColumn(close, 4);
+            Grid.SetColumn(_openFileLocationButton, 1);
+            Grid.SetColumn(activate, 2);
+            Grid.SetColumn(deactivate, 3);
+            Grid.SetColumn(delete, 4);
+            Grid.SetColumn(close, 5);
             buttons.Children.Add(_status);
+            buttons.Children.Add(_openFileLocationButton);
             buttons.Children.Add(activate);
             buttons.Children.Add(deactivate);
             buttons.Children.Add(delete);
@@ -182,9 +187,32 @@ namespace Gloam
             if (_activateButton is null) return; // ctor ordering guard
             int count = _list.SelectedItems.Count;
             _activateButton.IsEnabled = count == 1;
+            _openFileLocationButton.IsEnabled = count == 1;
             _status.Text = count > 1
-                ? $"{count} profiles selected. Deactivate and Delete apply to all of them; Activate needs a single selection."
+                ? $"{count} profiles selected. Select one to activate it or open its file location."
                 : _baseStatus;
+        }
+
+        private void OpenSelectedProfileLocation()
+        {
+            if (_list.SelectedItems.Count != 1 || Selected is not { } row) return;
+
+            string path = Path.Combine(ColorStore, row.Name);
+            if (!File.Exists(path))
+            {
+                SetStatus($"Profile file is no longer available: {row.Name}");
+                return;
+            }
+
+            try
+            {
+                string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                using var process = Process.Start(explorer, $"/select,\"{path}\"");
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                SetStatus($"Could not open File Explorer: {ex.Message}");
+            }
         }
 
         private void ActivateSelectedProfile()

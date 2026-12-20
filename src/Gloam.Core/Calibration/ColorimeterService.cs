@@ -25,7 +25,7 @@ namespace Gloam.Core.Calibration
     /// - Datacolor Spyder series
     /// - And many others
     /// </remarks>
-    public class ColorimeterService : IDisposable
+    public partial class ColorimeterService : IDisposable
     {
         private readonly string _argyllBinPath;
         private string? _spotreadPath;
@@ -369,7 +369,7 @@ namespace Gloam.Core.Calibration
                 _session = await SpotreadSession.StartAsync(
                     _spotreadPath, instrumentIndex, _displayType, hdrMode, Log, cancellationToken,
                     _correctionFilePath, displayTypeTable: _connectedColorimeter?.DisplayTypes,
-                    instrumentDescriptor: _connectedColorimeter?.InstrumentDescriptor);
+                    instrumentDescriptor: _connectedColorimeter?.InstrumentDescriptor, observer: Observer);
                 AdoptDisplayTypeTable(_session.EffectiveDisplayTypeTable);
                 _sessionHdrMode = hdrMode;
                 RaiseStatusChanged(ColorimeterStatus.Ready, "Spotread session ready");
@@ -510,7 +510,7 @@ namespace Gloam.Core.Calibration
             {
                 _spectralSession = await SpotreadSession.StartAsync(
                     _spotreadPath, instrumentIndex, _displayType, hdrMode: false, Log, cancellationToken,
-                    correctionFilePath: null, spectralMode: true);
+                    correctionFilePath: null, spectralMode: true, observer: Observer);
                 RaiseStatusChanged(ColorimeterStatus.Ready, "Spectral spotread session ready");
             }
             catch (Exception ex)
@@ -610,7 +610,7 @@ namespace Gloam.Core.Calibration
                 transient = await SpotreadSession.StartAsync(
                     _spotreadPath, instrumentIndex, _displayType, hdrMode, Log, cancellationToken,
                     _correctionFilePath, displayTypeTable: _connectedColorimeter?.DisplayTypes,
-                    instrumentDescriptor: _connectedColorimeter?.InstrumentDescriptor);
+                    instrumentDescriptor: _connectedColorimeter?.InstrumentDescriptor, observer: Observer);
                 AdoptDisplayTypeTable(transient.EffectiveDisplayTypeTable);
             }
             catch (InvalidOperationException ex) when (UsbDriverHelper.IsDriverError(ex.Message))

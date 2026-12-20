@@ -93,6 +93,8 @@ namespace Gloam.Tests
             var vm = new SchedulePointViewModel(model);
 
             vm.TargetKelvin = 10_000;
+            vm.FadeMinutes = 360;
+            Assert.Equal(360, model.FadeMinutes);
             vm.FadeMinutes = 10_000;
 
             Assert.Equal(NightModeSettings.MaxKelvin, model.TargetKelvin);
@@ -103,6 +105,51 @@ namespace Gloam.Tests
 
             Assert.Equal(NightModeSettings.MinKelvin, model.TargetKelvin);
             Assert.Equal(0, model.FadeMinutes);
+        }
+
+        [Theory]
+        [InlineData(7, 19, 360, 360)]
+        [InlineData(19, 7, 360, 360)]
+        [InlineData(21, 1, 360, 240)]
+        public void FadeDuration_FinishesByTheNextTrigger(int start, int next, int requested, int expected)
+        {
+            Assert.Equal(expected, NightModeService.GetEffectiveFadeMinutes(
+                requested, TimeSpan.FromHours(start), TimeSpan.FromHours(next)));
+        }
+
+        [Fact]
+        public void BrightnessOnlySchedule_DimsThroughALongFadeAndRestoresWhenDisabled()
+        {
+            var now = DateTime.Now.TimeOfDay;
+            var settings = new NightModeSettings
+            {
+                Enabled = true,
+                Schedule =
+                {
+                    new() { Time = now - TimeSpan.FromHours(9), FadeMinutes = 0 },
+                    new() { Time = now - TimeSpan.FromHours(3), FadeMinutes = 360, TargetBrightnessPercent = 20 }
+                }
+            };
+            var saved = NightModeSettingsData.FromNightModeSettings(settings);
+            using var service = new NightModeService(saved.ToNightModeSettings());
+
+            service.Refresh();
+
+            Assert.Equal((6500, 60), service.CurrentNightOutput);
+            Assert.True(service.IsNightModeActive);
+            settings.Enabled = false;
+            service.UpdateSettings(settings);
+            Assert.Equal((6500, 100), service.CurrentNightOutput);
+            Assert.False(service.IsNightModeActive);
+        }
+
+        [Fact]
+        public void LegacySchedulePointDefaultsToNormalBrightness()
+        {
+            var point = System.Text.Json.JsonSerializer.Deserialize<NightModeSchedulePoint>(
+                """{"TargetKelvin":2700,"FadeMinutes":30}""");
+
+            Assert.Equal(100, point!.TargetBrightnessPercent);
         }
 
         [Fact]
@@ -295,30 +342,30 @@ namespace Gloam.Tests
         }
 
         [Fact]
-        public void MiredInterpolation_Midpoint_IsMiredMidpointNotKelvinMidpoint()
+        public void FadeInterpolation_IsAnSCurveInKelvin()
         {
-            // Mired midpoint of 6500K (153.85 mired) and 2700K (370.37 mired) is 262.11
-            // mired ≈ 3815K — NOT the linear-Kelvin midpoint of 4600K.
-            int midpoint = NightModeService.InterpolateKelvinInMired(6500, 2700, 0.5);
-
-            Assert.InRange(midpoint, 3810, 3820);
+            // Smoothstep: the midpoint is the Kelvin midpoint, and the ends move slower
+            // than a straight line (a quarter of the way in, smoothstep gives 15.6%).
+            Assert.Equal(4600, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.5));
+            Assert.Equal(5906, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.25));
+            Assert.Equal(3294, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.75));
         }
 
         [Fact]
-        public void MiredInterpolation_Endpoints_AreExact()
+        public void FadeInterpolation_Endpoints_AreExact()
         {
-            Assert.Equal(6500, NightModeService.InterpolateKelvinInMired(6500, 2700, 0.0));
-            Assert.Equal(2700, NightModeService.InterpolateKelvinInMired(6500, 2700, 1.0));
-            Assert.Equal(2700, NightModeService.InterpolateKelvinInMired(2700, 2700, 0.37));
+            Assert.Equal(6500, NightModeService.InterpolateFadeKelvin(6500, 2700, 0.0));
+            Assert.Equal(2700, NightModeService.InterpolateFadeKelvin(6500, 2700, 1.0));
+            Assert.Equal(2700, NightModeService.InterpolateFadeKelvin(2700, 2700, 0.37));
         }
 
         [Fact]
-        public void MiredInterpolation_IsMonotonicAndBounded()
+        public void FadeInterpolation_IsMonotonicAndBounded()
         {
             int previous = 6500;
             for (double progress = 0.0; progress <= 1.0; progress += 0.01)
             {
-                int kelvin = NightModeService.InterpolateKelvinInMired(6500, 2700, progress);
+                int kelvin = NightModeService.InterpolateFadeKelvin(6500, 2700, progress);
                 Assert.InRange(kelvin, 2700, 6500);
                 Assert.True(kelvin <= previous, $"Not monotonic at progress {progress}: {previous} -> {kelvin}");
                 previous = kelvin;

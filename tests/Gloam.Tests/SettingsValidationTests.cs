@@ -28,7 +28,10 @@ namespace Gloam.Tests
                 CalibDisplayType = "Oled",
                 CalibWhitePointOnly = true,
                 CalibTargetName = "HDR Desktop PQ (sRGB gamut)",
-                CalibPreset = "Thorough"
+                CalibPreset = "Thorough",
+                CalibObserver = "ShawFairchild1997_2",
+                CalibHdrScale = 0.5,
+                CalibHdrSourcePeak = 1000
             };
 
             var clone = source.Clone();
@@ -44,6 +47,9 @@ namespace Gloam.Tests
             Assert.Equal(source.CalibWhitePointOnly, clone.CalibWhitePointOnly);
             Assert.Equal(source.CalibTargetName, clone.CalibTargetName);
             Assert.Equal(source.CalibPreset, clone.CalibPreset);
+            Assert.Equal(source.CalibObserver, clone.CalibObserver);
+            Assert.Equal(source.CalibHdrScale, clone.CalibHdrScale);
+            Assert.Equal(source.CalibHdrSourcePeak, clone.CalibHdrSourcePeak);
         }
 
         [Fact]
@@ -319,25 +325,24 @@ namespace Gloam.Tests
         #region FadeMinutes Validation
 
         [Theory]
-        [InlineData(0, true)]     // Instant
-        [InlineData(30, true)]    // Default
-        [InlineData(120, true)]   // Maximum valid
-        [InlineData(-1, false)]   // Invalid - negative
-        [InlineData(121, false)]  // Invalid - too long
-        [InlineData(1000, false)] // Invalid - way too long
-        public void FadeMinutes_Validation(int minutes, bool shouldBeValid)
+        [InlineData(300, 300)]
+        [InlineData(NightModeSettings.MaxFadeMinutes + 1, NightModeSettings.MaxFadeMinutes)]
+        [InlineData(-1, 0)]
+        public void FadeMinutes_SurviveSettingsLoadUpToTheScheduleMaximum(int minutes, int expected)
         {
-            int clamped = Math.Clamp(minutes, 0, 120);
+            var data = new SettingsManager.SettingsData
+            {
+                NightMode = new NightModeSettingsData
+                {
+                    FadeMinutes = minutes,
+                    Schedule = { new NightModeSchedulePoint { FadeMinutes = minutes } }
+                }
+            };
 
-            if (shouldBeValid)
-            {
-                Assert.Equal(minutes, clamped);
-            }
-            else
-            {
-                Assert.NotEqual(minutes, clamped);
-                Assert.InRange(clamped, 0, 120);
-            }
+            SettingsNormalization.Validate(data);
+
+            Assert.Equal(expected, data.NightMode.FadeMinutes);
+            Assert.Equal(expected, data.NightMode.Schedule[0].FadeMinutes);
         }
 
         #endregion

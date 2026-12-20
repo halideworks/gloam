@@ -104,8 +104,8 @@ namespace Gloam.Core.Calibration
             return new Grade(
                 AvgDeltaE2000: metrics.AverageDeltaE,
                 WhiteDeltaE2000: whiteDeltaE,
-                WhiteCctK: white.Cct,
-                WhiteDuv: white.Duv,
+                WhiteCctK: ColorMath.ChromaticityToCct(white.Chromaticity, target.Observer),
+                WhiteDuv: ColorMath.CalculateDuv(white.Chromaticity, target.Observer),
                 WhiteNits: white.Xyz.Y,
                 BlackNits: black?.Xyz.Y ?? double.NaN,
                 U95DeltaE: uncertainty?.ExpandedU,

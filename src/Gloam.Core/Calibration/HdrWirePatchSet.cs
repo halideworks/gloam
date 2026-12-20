@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Gloam.Core.Calibration
 {
@@ -22,8 +23,19 @@ namespace Gloam.Core.Calibration
         private static readonly double[] LadderNits =
             { 0, 2, 4, 8, 16, 32, 64, 100, 150, 220, 320, 450, 650, 1000 };
 
-        public static IReadOnlyList<ColorPatch> Build(double panelPeakNits)
+        /// <summary>
+        /// Rungs for a small patch on black, where the brightness limiter barely acts and the
+        /// reported peak is no guide. They run past the point where the panel stops getting
+        /// brighter, so the LUT builder can find the lowest request that reaches the top.
+        /// </summary>
+        private static readonly double[] ToClipNits =
+            { 0, 2, 4, 8, 16, 32, 64, 100, 150, 220, 320, 450, 550, 650, 800, 1000, 1250, 1600, 2000, 4000 };
+
+        public static IReadOnlyList<ColorPatch> Build(double panelPeakNits, bool toClip = false)
         {
+            if (toClip)
+                return ToClipNits.Select((nits, i) => MakePatch(nits, i)).ToList();
+
             // 0.9x head-room below the DXGI-declared peak; distrust tiny/absent values.
             double cap = panelPeakNits > 50 ? Math.Min(panelPeakNits * 0.9, 1000) : 1000;
 
