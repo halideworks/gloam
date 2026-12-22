@@ -76,6 +76,27 @@ happens while a calibration is running, that is expected. Finish or cancel the r
 
 ---
 
+## The screen flashes between normal and corrected colors
+
+**What you are seeing:** every few seconds the display jumps between its normal colors and
+Gloam's, most visibly while night mode is on.
+
+**Why:** another program is enforcing its own gamma ramp, so the two keep undoing each
+other. The usual one is DisplayCAL's Profile Loader, which checks every three seconds and
+starts at login. f.lux does the same. When it happens three times within five minutes,
+Gloam shows a warning and names the program if it recognizes it.
+
+**Do this:**
+
+- **DisplayCAL:** right-click the Profile Loader's tray icon, choose **Exceptions**, and add
+  `%LOCALAPPDATA%\GloamApp\current\Gloam.exe`. The loader then stands down while Gloam runs.
+- **Anything else:** close the other program, or turn off its color control.
+
+To confirm it, look for `was overwritten externally` repeating in
+`%LOCALAPPDATA%\Gloam\app.log`.
+
+---
+
 ## Colors look wrong after a driver update
 
 **What you are seeing:** a GPU driver update, and now everything is off, often more

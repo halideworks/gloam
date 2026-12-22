@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Globalization;
@@ -65,6 +66,14 @@ namespace Gloam.Core
         // resets, other apps' night modes) deviate far more than this.
         private const int RampToleranceCounts = 512;
 
+        private readonly RampConflictMonitor _rampConflicts = new();
+
+        /// <summary>
+        /// Raised (once per process) when another program keeps overwriting the ramp, with its
+        /// name if it is a known one. Raised on the ramp guard's background thread.
+        /// </summary>
+        public event Action<string?>? RampConflictDetected;
+
         /// <summary>
         /// Verifies each display still holds the ramp we last applied and restores it
         /// if something overwrote it externally. Returns the number restored.
@@ -72,6 +81,7 @@ namespace Gloam.Core
         public int VerifyAndRestoreRamps()
         {
             int restored = 0;
+            bool overwritten = false;
             foreach (var kvp in _lastApplied)
             {
                 string device = kvp.Key;
@@ -92,6 +102,7 @@ namespace Gloam.Core
                     if (RampMatchesApplied(device, snapshot)) continue;
 
                     Log.Info($"DispwinRunner: Ramp on {device} was overwritten externally; restoring");
+                    overwritten = true;
                     if (!NativeGammaRamp.TryApply(device, snapshot.R, snapshot.G, snapshot.B)) continue;
                     restored++;
 
@@ -123,7 +134,18 @@ namespace Gloam.Core
                     Log.Error($"DispwinRunner: Ramp guard error on {device}: {ex.Message}");
                 }
             }
+            if (overwritten && _rampConflicts.RecordOverwrite(DateTime.UtcNow)) ReportRampConflict();
             return restored;
+        }
+
+        private void ReportRampConflict()
+        {
+            var processes = Process.GetProcesses();
+            string? rival = RampConflictMonitor.FindRival(processes.Select(p => p.ProcessName));
+            foreach (var process in processes) process.Dispose();
+
+            Log.Error($"DispwinRunner: {rival ?? "an unidentified program"} keeps overwriting the gamma ramp; the screen will flash while both run");
+            RampConflictDetected?.Invoke(rival);
         }
 
         private static bool RampMatchesApplied(string device, (double[] R, double[] G, double[] B) luts)

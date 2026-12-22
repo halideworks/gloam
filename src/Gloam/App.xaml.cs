@@ -120,6 +120,8 @@ namespace Gloam
                 // correction agree from the first rendered frame.
                 _serviceProvider.GetRequiredService<AdvancedColorProfileMigrationService>().Run();
 
+                _serviceProvider.GetRequiredService<DispwinRunner>().RampConflictDetected += WarnRampConflict;
+
                 Log.Info("App.OnStartup: Creating MainWindow...");
                 var mainWindow = new MainWindow();
                 Log.Info("App.OnStartup: MainWindow created.");
@@ -133,6 +135,18 @@ namespace Gloam
                 Log.Error("CRITICAL STARTUP ERROR: " + ex);
                 Shutdown(-1);
             }
+        }
+
+        private void WarnRampConflict(string? rival)
+        {
+            string fix = rival == RampConflictMonitor.DisplayCalLoader
+                ? "Right-click its tray icon, choose Exceptions and add Gloam.exe."
+                : "Close it, or turn off its color control, so only one of them runs.";
+            _serviceProvider?.GetService<IToastService>()?.Show(
+                "Another program is changing your colors",
+                $"{rival ?? "Another program"} keeps resetting the colors Gloam sets, " +
+                $"which can make the screen flash. {fix}",
+                ToastKind.Warning);
         }
 
         // The pre-Velopack v1.0.0 installer put the app here. If that build still exists it
